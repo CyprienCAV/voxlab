@@ -22,7 +22,7 @@ interface NavItem {
 const STUDIO_ITEMS: NavItem[] = [
   { id: 'voices', labelKey: 'nav.voices', icon: AudioLines },
   { id: 'studio', labelKey: 'nav.studio', icon: Sliders },
-  { id: 'catalog', labelKey: 'nav.catalog', icon: Compass, milestoneKey: 'nav.milestoneShort.m4' },
+  { id: 'catalog', labelKey: 'nav.catalog', icon: Compass },
 ];
 
 const SYSTEM_ITEMS: NavItem[] = [

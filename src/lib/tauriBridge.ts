@@ -142,6 +142,8 @@ export interface MacroDefinition {
   targets: MacroTarget[];
 }
 
+export type PresetSource = 'builtin' | 'local' | 'catalog';
+
 export interface VoicePreset {
   id: string;
   name: string;
@@ -151,9 +153,79 @@ export interface VoicePreset {
   tags: string[];
   performanceTier: string;
   builtIn: boolean;
+  source?: PresetSource;
+  catalogVersion?: string | null;
   transitionMode: TransitionMode;
   nodes: DspNode[];
   macros: MacroDefinition[];
+}
+
+export type CatalogPackStatus = 'available' | 'installed' | 'update_available';
+export type CatalogFetchStatus = 'ok' | 'offline_cache' | 'not_published' | 'network_error';
+
+export interface CatalogPackView {
+  id: string;
+  name: string;
+  nameEn: string | null;
+  description: string;
+  descriptionEn: string | null;
+  author: string;
+  version: string;
+  category: string;
+  tags: string[];
+  performanceTier: string;
+  requiresGpu: boolean;
+  sizeBytes: number;
+  sha256: string;
+  downloadUrl: string;
+  previewUrl: string | null;
+  voxcode: string | null;
+  status: CatalogPackStatus;
+  installedVersion: string | null;
+}
+
+export interface CatalogFetchResult {
+  status: CatalogFetchStatus;
+  sourceUrl: string;
+  updatedAt: string | null;
+  fromCache: boolean;
+  errorMessage: string | null;
+  packs: CatalogPackView[];
+}
+
+export interface CatalogDownloadProgress {
+  voiceId: string;
+  stage: 'downloading' | 'verifying' | 'extracting' | 'done' | 'error' | string;
+  downloadedBytes: number;
+  totalBytes: number;
+  percent: number;
+}
+
+export interface StorageCategoryStats {
+  bytes: number;
+  itemCount: number;
+}
+
+export interface InstalledPackStorageInfo {
+  id: string;
+  name: string;
+  version: string | null;
+  category: string;
+  sizeBytes: number;
+}
+
+export interface StorageStats {
+  packs: StorageCategoryStats;
+  presets: StorageCategoryStats;
+  recordings: StorageCategoryStats;
+  cache: StorageCategoryStats;
+  totalBytes: number;
+  installedPacks: InstalledPackStorageInfo[];
+}
+
+export interface ClearCacheResult {
+  freedBytes: number;
+  stats: StorageStats;
 }
 
 export interface ExportVoxpackResult {
@@ -196,6 +268,7 @@ export interface AppConfig {
   activePresetId: string;
   favoritePresetIds: string[];
   recentPresetIds: string[];
+  catalogUrl: string;
 }
 
 export interface AppInfo {
@@ -335,6 +408,9 @@ export const IDLE_ENGINE_TELEMETRY: EngineTelemetry = {
   wavRecordingSec: 0.0,
 };
 
+export const DEFAULT_CATALOG_URL =
+  'https://raw.githubusercontent.com/CyprienCAV/voxlab-catalog/main/catalog.json';
+
 export const DEFAULT_CONFIG: AppConfig = {
   theme: 'obsidian-gold',
   animatedTheme: true,
@@ -354,6 +430,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   activePresetId: 'original',
   favoritePresetIds: ['escargophone', 'demon-boss'],
   recentPresetIds: ['original'],
+  catalogUrl: DEFAULT_CATALOG_URL,
 };
 
 const WEB_PREVIEW_STORAGE_KEY = 'voxlab.webPreview.config';
@@ -1093,6 +1170,131 @@ export async function setLatencyMode(mode: LatencyMode): Promise<EngineStateSnap
   const cfg = readWebPreviewConfig();
   writeWebPreviewConfig({ ...cfg, latencyMode: mode });
   return buildWebPreviewSnapshot();
+}
+
+// --- Milestone 4: Remote GitHub Catalog, SHA-256 Install & Storage Manager ---
+
+export async function fetchCatalog(forceRefresh = false): Promise<CatalogFetchResult> {
+  if (isTauriRuntime()) {
+    return invoke<CatalogFetchResult>('fetch_catalog', { forceRefresh });
+  }
+
+  const cfg = readWebPreviewConfig();
+  const sourceUrl = cfg.catalogUrl || DEFAULT_CATALOG_URL;
+  try {
+    const res = await fetch(sourceUrl, { cache: forceRefresh ? 'reload' : 'default' });
+    if (res.status === 404) {
+      return {
+        status: 'not_published',
+        sourceUrl,
+        updatedAt: null,
+        fromCache: false,
+        errorMessage: 'catalog.json non publié (HTTP 404).',
+        packs: [],
+      };
+    }
+    if (!res.ok) {
+      return {
+        status: 'network_error',
+        sourceUrl,
+        updatedAt: null,
+        fromCache: false,
+        errorMessage: `HTTP ${res.status}`,
+        packs: [],
+      };
+    }
+    const doc = (await res.json()) as {
+      updatedAt?: string;
+      packs?: Array<Partial<CatalogPackView>>;
+    };
+    const packs: CatalogPackView[] = (doc.packs ?? []).map((p) => ({
+      id: p.id ?? 'unknown',
+      name: p.name ?? p.id ?? 'Pack',
+      nameEn: p.nameEn ?? null,
+      description: p.description ?? '',
+      descriptionEn: p.descriptionEn ?? null,
+      author: p.author ?? 'VOXLAB',
+      version: p.version ?? '1.0.0',
+      category: p.category ?? 'ambiance',
+      tags: Array.isArray(p.tags) ? p.tags : [],
+      performanceTier: p.performanceTier ?? 'ultra-light',
+      requiresGpu: Boolean(p.requiresGpu),
+      sizeBytes: Number(p.sizeBytes ?? 0),
+      sha256: p.sha256 ?? '',
+      downloadUrl: p.downloadUrl ?? '',
+      previewUrl: p.previewUrl ?? null,
+      voxcode: p.voxcode ?? null,
+      status: 'available',
+      installedVersion: null,
+    }));
+    return {
+      status: 'ok',
+      sourceUrl,
+      updatedAt: doc.updatedAt ?? null,
+      fromCache: false,
+      errorMessage: null,
+      packs,
+    };
+  } catch (err) {
+    return {
+      status: 'network_error',
+      sourceUrl,
+      updatedAt: null,
+      fromCache: false,
+      errorMessage: err instanceof Error ? err.message : String(err),
+      packs: [],
+    };
+  }
+}
+
+export async function installCatalogPack(voiceId: string): Promise<VoicePreset> {
+  if (isTauriRuntime()) {
+    return invoke<VoicePreset>('install_catalog_pack', { voiceId });
+  }
+  throw new Error(
+    "Le téléchargement vérifié par SHA-256 et l'installation locale .voxpack nécessitent l'application desktop native (Tauri).",
+  );
+}
+
+export async function removeCatalogPack(voiceId: string): Promise<void> {
+  if (isTauriRuntime()) {
+    return invoke<void>('remove_catalog_pack', { voiceId });
+  }
+  throw new Error("La suppression d'un pack catalogue nécessite l'application desktop native (Tauri).");
+}
+
+export async function getStorageStats(): Promise<StorageStats> {
+  if (isTauriRuntime()) {
+    return invoke<StorageStats>('get_storage_stats');
+  }
+  const presets = readWebPreviewPresets();
+  return {
+    packs: { bytes: 0, itemCount: 0 },
+    presets: { bytes: 0, itemCount: presets.length },
+    recordings: { bytes: 0, itemCount: 0 },
+    cache: { bytes: 0, itemCount: 0 },
+    totalBytes: 0,
+    installedPacks: [],
+  };
+}
+
+export async function clearCache(): Promise<ClearCacheResult> {
+  if (isTauriRuntime()) {
+    return invoke<ClearCacheResult>('clear_cache');
+  }
+  const stats = await getStorageStats();
+  return { freedBytes: 0, stats };
+}
+
+export async function subscribeCatalogProgress(
+  callback: (payload: CatalogDownloadProgress) => void,
+): Promise<UnlistenFn> {
+  if (isTauriRuntime()) {
+    return listen<CatalogDownloadProgress>('catalog-download-progress', (event) =>
+      callback(event.payload),
+    );
+  }
+  return () => {};
 }
 
 export async function openExternalUrl(url: string): Promise<void> {

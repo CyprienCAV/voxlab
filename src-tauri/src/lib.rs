@@ -59,6 +59,7 @@ pub fn run() {
     let config_state = ConfigState::load_or_init();
     let initial_lang = config_state.language();
     let presets_dir = config_state.presets_dir();
+    let packs_dir = config_state.packs_dir();
     let _ = packs::ensure_builtin_presets(&presets_dir);
 
     let active_preset_id = config_state
@@ -66,10 +67,14 @@ pub fn run() {
         .map(|c| c.active_preset_id)
         .unwrap_or_else(|_| "original".to_string());
 
-    let initial_preset = packs::load_preset_by_id(&presets_dir, &active_preset_id)
-        .or_else(|_| packs::load_preset_by_id(&presets_dir, "original"))
-        .unwrap_or_else(|_| packs::builtin_presets().remove(0));
-    let initial_assets = check_preset_assets_dir(&presets_dir, &initial_preset.id);
+    let (initial_preset, initial_assets) =
+        packs::load_preset_and_assets_dir(&presets_dir, &packs_dir, &active_preset_id)
+            .or_else(|_| packs::load_preset_and_assets_dir(&presets_dir, &packs_dir, "original"))
+            .unwrap_or_else(|_| {
+                let fallback = packs::builtin_presets().remove(0);
+                let assets = check_preset_assets_dir(&presets_dir, &fallback.id);
+                (fallback, assets)
+            });
 
     let engine_state =
         AudioEngineState::from_config_state(&config_state, &initial_preset, initial_assets);
@@ -79,6 +84,7 @@ pub fn run() {
         .manage(config_state)
         .manage(engine_state)
         .manage(AudioMonitorState::default())
+        .manage(packs::catalog::CatalogState::new())
         .setup(move |app| {
             let app_handle = app.handle();
             let menu = build_tray_menu(app_handle, &initial_lang)?;
@@ -184,6 +190,11 @@ pub fn run() {
             packs::encode_voxcode,
             packs::decode_voxcode,
             packs::set_latency_mode,
+            packs::catalog::fetch_catalog,
+            packs::catalog::install_catalog_pack,
+            packs::catalog::remove_catalog_pack,
+            packs::catalog::get_storage_stats,
+            packs::catalog::clear_cache,
             open_external_url,
         ])
         .run(tauri::generate_context!())

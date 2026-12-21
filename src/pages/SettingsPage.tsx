@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Cable,
   Check,
   CheckCircle2,
   Copy,
+  Database,
   Download,
   ExternalLink,
   Globe,
@@ -13,12 +14,14 @@ import {
   Info,
   Mic,
   Minimize2,
+  Package,
   Palette,
   RefreshCw,
   RotateCcw,
   Sparkles,
   Tag,
   Terminal,
+  Trash2,
   Zap,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -27,6 +30,15 @@ import { VuMeter } from '../components/VuMeter';
 import { THEMES, type ThemeId } from '../themes/themes';
 import { useAppStore } from '../stores/useAppStore';
 import type { AppLanguage } from '../i18n';
+
+function formatStorageBytes(bytes: number, lang: string): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return lang === 'en' ? '0 B' : '0 o';
+  if (bytes < 1024) return `${bytes} ${lang === 'en' ? 'B' : 'o'}`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(kb >= 100 ? 0 : 1)} ${lang === 'en' ? 'KB' : 'Ko'}`;
+  const mb = kb / 1024;
+  return `${mb.toFixed(mb >= 10 ? 1 : 2)} ${lang === 'en' ? 'MB' : 'Mo'}`;
+}
 
 interface ToggleRowProps {
   id: string;
@@ -116,14 +128,29 @@ export function SettingsPage() {
   const configError = useAppStore((s) => s.configError);
   const isWindowActive = useAppStore((s) => s.isWindowActive);
 
+  // Milestone 4 Storage Manager state
+  const storageStats = useAppStore((s) => s.storageStats);
+  const isLoadingStorage = useAppStore((s) => s.isLoadingStorage);
+  const isClearingCache = useAppStore((s) => s.isClearingCache);
+  const removingPackId = useAppStore((s) => s.removingPackId);
+  const storageNotice = useAppStore((s) => s.storageNotice);
+
   const updateConfig = useAppStore((s) => s.updateConfig);
   const refreshAudioDevices = useAppStore((s) => s.refreshAudioDevices);
   const installVbCable = useAppStore((s) => s.installVbCable);
   const renameVbCableToVoxlab = useAppStore((s) => s.renameVbCableToVoxlab);
   const restoreVbCableNames = useAppStore((s) => s.restoreVbCableNames);
   const clearVbCableNotice = useAppStore((s) => s.clearVbCableNotice);
+  const refreshStorageStats = useAppStore((s) => s.refreshStorageStats);
+  const clearCache = useAppStore((s) => s.clearCache);
+  const removeCatalogPack = useAppStore((s) => s.removeCatalogPack);
+  const clearStorageNotice = useAppStore((s) => s.clearStorageNotice);
 
   const [copiedPath, setCopiedPath] = useState(false);
+
+  useEffect(() => {
+    void refreshStorageStats();
+  }, [refreshStorageStats]);
 
   const inputDevices = useMemo(
     () => devices.filter((d) => d.direction === 'input'),
@@ -617,7 +644,207 @@ export function SettingsPage() {
       </section>
 
       {/* ================================================================= */}
-      {/* 4. GENERAL & STORAGE (LANGUAGE + PORTABLE MODE)                   */}
+      {/* 4. LOCAL STORAGE MANAGER (PACKS, PRESETS, RECORDINGS, CACHE)      */}
+      {/* ================================================================= */}
+      <section className="studio-panel flex flex-col gap-4 rounded-2xl p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
+              <Database className="h-4 w-4 text-[var(--accent-primary)]" />
+              <span>{t('settings.storage.title')}</span>
+            </h2>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              {t('settings.storage.subtitle')}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              id="storage-refresh-btn"
+              type="button"
+              disabled={isLoadingStorage}
+              onClick={() => void refreshStorageStats()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] disabled:cursor-wait disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 text-[var(--accent-primary)] ${
+                  isLoadingStorage && !config.potatoMode ? 'animate-spin' : ''
+                }`}
+              />
+              <span>{t('settings.storage.refresh')}</span>
+            </button>
+
+            <button
+              id="storage-clear-cache-btn"
+              type="button"
+              disabled={isClearingCache || (storageStats?.cache.bytes ?? 0) === 0}
+              onClick={() => void clearCache()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--accent-secondary)] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Trash2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              <span>
+                {isClearingCache
+                  ? t('settings.storage.clearingCache')
+                  : t('settings.storage.clearCache')}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Total Disk Footprint + Real Breakdown Cards */}
+        <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 px-4 py-3">
+          <span className="text-xs font-semibold text-[var(--text-secondary)]">
+            {t('settings.storage.totalLabel')}
+          </span>
+          <span className="font-mono text-sm font-bold text-[var(--accent-secondary)]">
+            {formatStorageBytes(storageStats?.totalBytes ?? 0, config.language)}
+          </span>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {(
+            [
+              {
+                key: 'packs',
+                label: t('settings.storage.packsLabel'),
+                stat: storageStats?.packs,
+              },
+              {
+                key: 'presets',
+                label: t('settings.storage.presetsLabel'),
+                stat: storageStats?.presets,
+              },
+              {
+                key: 'recordings',
+                label: t('settings.storage.recordingsLabel'),
+                stat: storageStats?.recordings,
+              },
+              {
+                key: 'cache',
+                label: t('settings.storage.cacheLabel'),
+                stat: storageStats?.cache,
+              },
+            ] as const
+          ).map((entry) => {
+            const bytes = entry.stat?.bytes ?? 0;
+            const total = storageStats?.totalBytes ?? 0;
+            const pct = total > 0 ? Math.min(100, Math.round((bytes / total) * 100)) : 0;
+            return (
+              <div
+                key={entry.key}
+                className="flex flex-col gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/65 p-3.5"
+              >
+                <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                  {entry.label}
+                </span>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-mono text-sm font-bold text-[var(--text-primary)]">
+                    {formatStorageBytes(bytes, config.language)}
+                  </span>
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    {t('settings.storage.itemsCount', { count: entry.stat?.itemCount ?? 0 })}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--accent-primary)]"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Storage Operation Notice */}
+        {storageNotice && (
+          <div
+            role={storageNotice.tone === 'error' ? 'alert' : 'status'}
+            className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+              storageNotice.tone === 'success'
+                ? 'border-[var(--status-success)]/40 bg-[var(--status-success)]/12 text-[var(--status-success)]'
+                : storageNotice.tone === 'error'
+                  ? 'border-[var(--status-danger)]/40 bg-[var(--status-danger)]/12 text-[var(--status-danger)]'
+                  : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+            }`}
+          >
+            <span>{storageNotice.message}</span>
+            <button
+              type="button"
+              onClick={clearStorageNotice}
+              className="cursor-pointer font-bold opacity-80 hover:opacity-100"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* Quick 1-Click Removal List for Installed Catalog Packs */}
+        <div className="flex flex-col gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/65 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">
+              <Package className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              <span>{t('settings.storage.installedPacksTitle')}</span>
+            </span>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+              {storageStats?.installedPacks.length ?? 0}
+            </span>
+          </div>
+
+          {!storageStats || storageStats.installedPacks.length === 0 ? (
+            <p className="py-2 text-xs text-[var(--text-muted)]">
+              {t('settings.storage.installedPacksEmpty')}
+            </p>
+          ) : (
+            <div className="flex flex-col divide-y divide-[var(--border-subtle)]">
+              {storageStats.installedPacks.map((pack) => {
+                const isRemoving = removingPackId === pack.id;
+                return (
+                  <div
+                    key={pack.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                        {pack.name}
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {pack.id}
+                        {pack.version ? ` · v${pack.version}` : ''} ·{' '}
+                        {t(`voices.categories.${pack.category}`, {
+                          defaultValue: pack.category,
+                        })}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2.5">
+                      <span className="font-mono text-xs text-[var(--text-secondary)]">
+                        {formatStorageBytes(pack.sizeBytes, config.language)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isRemoving}
+                        onClick={() => void removeCatalogPack(pack.id, pack.name)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--status-danger)]/40 hover:text-[var(--status-danger)] disabled:cursor-wait disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>
+                          {isRemoving
+                            ? t('settings.storage.removingPack')
+                            : t('settings.storage.removePack')}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ================================================================= */}
+      {/* 5. GENERAL & CONFIGURATION (LANGUAGE + PORTABLE MODE)             */}
       {/* ================================================================= */}
       <section className="studio-panel flex flex-col gap-4 rounded-2xl p-5">
         <div>

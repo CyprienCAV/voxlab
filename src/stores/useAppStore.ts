@@ -7,22 +7,27 @@ import {
   DEFAULT_ENGINE_PARAMS,
   IDLE_ENGINE_TELEMETRY,
   activatePreset as bridgeActivatePreset,
+  clearCache as bridgeClearCache,
   clearLoop as bridgeClearLoop,
   decodeVoxcode as bridgeDecodeVoxcode,
   deletePreset as bridgeDeletePreset,
   duplicatePreset as bridgeDuplicatePreset,
   encodeVoxcode as bridgeEncodeVoxcode,
   exportVoxpack as bridgeExportVoxpack,
+  fetchCatalog as bridgeFetchCatalog,
   getAppInfo,
   getConfig,
   getEngineState,
   getMicProfile,
+  getStorageStats as bridgeGetStorageStats,
   getVbCableStatus,
   importVoxpack as bridgeImportVoxpack,
+  installCatalogPack as bridgeInstallCatalogPack,
   installVbCable as bridgeInstallVbCable,
   isTauriRuntime,
   listAudioDevices,
   listPresets as bridgeListPresets,
+  removeCatalogPack as bridgeRemoveCatalogPack,
   renameVbCableToVoxlab as bridgeRenameVbCable,
   restoreVbCableNames as bridgeRestoreVbCable,
   saveConfig,
@@ -41,10 +46,13 @@ import {
   stopEngine as bridgeStopEngine,
   stopLoopRecord as bridgeStopLoopRecord,
   stopWavRecording as bridgeStopWavRecording,
+  subscribeCatalogProgress,
   subscribeEngineTelemetry,
   type AppConfig,
   type AppInfo,
   type AudioDeviceInfo,
+  type CatalogDownloadProgress,
+  type CatalogFetchResult,
   type DspNode,
   type EngineParams,
   type EngineStateSnapshot,
@@ -52,6 +60,7 @@ import {
   type ExportVoxpackResult,
   type LatencyMode,
   type MicProfile,
+  type StorageStats,
   type TransitionMode,
   type VbCableStatus,
   type VoicePreset,
@@ -65,6 +74,7 @@ export interface FeedbackNotice {
 }
 
 let telemetrySubscribed = false;
+let catalogProgressSubscribed = false;
 
 interface AppStoreState {
   initialized: boolean;
@@ -87,6 +97,17 @@ interface AppStoreState {
   engineError: string | null;
   studioNotice: FeedbackNotice | null;
 
+  // Milestone 4 On-Demand Catalog & Storage Manager
+  catalogResult: CatalogFetchResult | null;
+  isFetchingCatalog: boolean;
+  catalogProgress: Record<string, CatalogDownloadProgress>;
+  catalogNotice: FeedbackNotice | null;
+  storageStats: StorageStats | null;
+  isLoadingStorage: boolean;
+  isClearingCache: boolean;
+  removingPackId: string | null;
+  storageNotice: FeedbackNotice | null;
+
   isRefreshingAudio: boolean;
   isBusyVbCable: boolean;
   vbCableNotice: FeedbackNotice | null;
@@ -99,6 +120,8 @@ interface AppStoreState {
   clearEngineError: () => void;
   clearStudioNotice: () => void;
   setStudioNotice: (notice: FeedbackNotice | null) => void;
+  clearCatalogNotice: () => void;
+  clearStorageNotice: () => void;
 
   initialize: () => Promise<void>;
   updateConfig: (patch: Partial<AppConfig>) => Promise<void>;
@@ -138,6 +161,13 @@ interface AppStoreState {
   encodeVoxcode: (presetId: string) => Promise<string | null>;
   decodeVoxcode: (code: string) => Promise<VoicePreset>;
   createNewVoice: () => Promise<void>;
+
+  // Milestone 4 Catalog & Storage actions
+  fetchCatalog: (forceRefresh?: boolean) => Promise<void>;
+  installCatalogPack: (voiceId: string) => Promise<VoicePreset | null>;
+  removeCatalogPack: (voiceId: string, displayName?: string) => Promise<void>;
+  refreshStorageStats: () => Promise<void>;
+  clearCache: () => Promise<void>;
 }
 
 function syncAdaptiveFavicon(themeId: string): void {
@@ -213,6 +243,16 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   engineError: null,
   studioNotice: null,
 
+  catalogResult: null,
+  isFetchingCatalog: false,
+  catalogProgress: {},
+  catalogNotice: null,
+  storageStats: null,
+  isLoadingStorage: false,
+  isClearingCache: false,
+  removingPackId: null,
+  storageNotice: null,
+
   isRefreshingAudio: false,
   isBusyVbCable: false,
   vbCableNotice: null,
@@ -225,6 +265,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   clearEngineError: () => set({ engineError: null }),
   clearStudioNotice: () => set({ studioNotice: null }),
   setStudioNotice: (notice) => set({ studioNotice: notice }),
+  clearCatalogNotice: () => set({ catalogNotice: null }),
+  clearStorageNotice: () => set({ storageNotice: null }),
 
   initialize: async () => {
     if (get().initialized) return;
@@ -245,6 +287,21 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
               }
             : null,
         }));
+      });
+    }
+
+    if (!catalogProgressSubscribed) {
+      catalogProgressSubscribed = true;
+      void subscribeCatalogProgress((progress) => {
+        set((state) => {
+          const next = { ...state.catalogProgress };
+          if (progress.stage === 'done' || progress.stage === 'error') {
+            delete next[progress.voiceId];
+          } else {
+            next[progress.voiceId] = progress;
+          }
+          return { catalogProgress: next };
+        });
       });
     }
 
@@ -710,6 +767,12 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         engineParams: snap.params,
         engineTelemetry: snap.telemetry,
       });
+      if (get().catalogResult) {
+        void get().fetchCatalog(false);
+      }
+      if (get().storageStats) {
+        void get().refreshStorageStats();
+      }
     } catch (err) {
       set({ engineError: formatErrorMessage(err) });
     }
@@ -818,6 +881,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       tags: ['custom'],
       performanceTier: 'light',
       builtIn: false,
+      source: 'local',
       transitionMode: 'crossfade',
       nodes: [
         {
@@ -836,6 +900,153 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     if (saved) {
       await get().activatePreset(saved.id);
       set({ activePage: 'studio' });
+    }
+  },
+
+  // --- Milestone 4: Remote GitHub Catalog & Storage Manager ---
+
+  fetchCatalog: async (forceRefresh = false) => {
+    set({ isFetchingCatalog: true });
+    try {
+      const result = await bridgeFetchCatalog(forceRefresh);
+      set({ catalogResult: result, isFetchingCatalog: false });
+    } catch (err) {
+      set({
+        isFetchingCatalog: false,
+        catalogNotice: { tone: 'error', message: formatErrorMessage(err) },
+      });
+    }
+  },
+
+  installCatalogPack: async (voiceId) => {
+    set((state) => ({
+      catalogNotice: null,
+      catalogProgress: {
+        ...state.catalogProgress,
+        [voiceId]: {
+          voiceId,
+          stage: 'downloading',
+          downloadedBytes: 0,
+          totalBytes: 0,
+          percent: 5,
+        },
+      },
+    }));
+
+    try {
+      const installed = await bridgeInstallCatalogPack(voiceId);
+      const [presets, catalogResult, storageStats] = await Promise.all([
+        bridgeListPresets(),
+        bridgeFetchCatalog(false),
+        bridgeGetStorageStats(),
+      ]);
+      set((state) => {
+        const nextProgress = { ...state.catalogProgress };
+        delete nextProgress[voiceId];
+        return {
+          presets,
+          catalogResult,
+          storageStats,
+          catalogProgress: nextProgress,
+          catalogNotice: {
+            tone: 'success',
+            message: i18n.t('catalog.notices.installed', { name: installed.name }),
+          },
+        };
+      });
+      return installed;
+    } catch (err) {
+      set((state) => {
+        const nextProgress = { ...state.catalogProgress };
+        delete nextProgress[voiceId];
+        return {
+          catalogProgress: nextProgress,
+          catalogNotice: { tone: 'error', message: formatErrorMessage(err) },
+        };
+      });
+      return null;
+    }
+  },
+
+  removeCatalogPack: async (voiceId, displayName) => {
+    set({ removingPackId: voiceId, catalogNotice: null, storageNotice: null });
+    try {
+      await bridgeRemoveCatalogPack(voiceId);
+      const [presets, snap, cfg, storageStats] = await Promise.all([
+        bridgeListPresets(),
+        getEngineState(),
+        getConfig(),
+        bridgeGetStorageStats(),
+      ]);
+      const refreshedCatalog = get().catalogResult
+        ? await bridgeFetchCatalog(false)
+        : null;
+      const label = displayName || voiceId;
+      set({
+        presets,
+        config: cfg,
+        engineState: snap,
+        engineParams: snap.params,
+        engineTelemetry: snap.telemetry,
+        storageStats,
+        ...(refreshedCatalog ? { catalogResult: refreshedCatalog } : {}),
+        removingPackId: null,
+        catalogNotice: {
+          tone: 'info',
+          message: i18n.t('catalog.notices.removed', { id: label }),
+        },
+        storageNotice: {
+          tone: 'success',
+          message: i18n.t('settings.storage.packRemoved', { name: label }),
+        },
+      });
+    } catch (err) {
+      const msg = formatErrorMessage(err);
+      set({
+        removingPackId: null,
+        catalogNotice: { tone: 'error', message: msg },
+        storageNotice: { tone: 'error', message: msg },
+      });
+    }
+  },
+
+  refreshStorageStats: async () => {
+    set({ isLoadingStorage: true });
+    try {
+      const stats = await bridgeGetStorageStats();
+      set({ storageStats: stats, isLoadingStorage: false });
+    } catch (err) {
+      set({
+        isLoadingStorage: false,
+        storageNotice: { tone: 'error', message: formatErrorMessage(err) },
+      });
+    }
+  },
+
+  clearCache: async () => {
+    set({ isClearingCache: true, storageNotice: null });
+    try {
+      const res = await bridgeClearCache();
+      const lang = get().config.language;
+      const formatted =
+        res.freedBytes < 1024
+          ? `${res.freedBytes} ${lang === 'en' ? 'B' : 'o'}`
+          : res.freedBytes < 1024 * 1024
+            ? `${(res.freedBytes / 1024).toFixed(1)} ${lang === 'en' ? 'KB' : 'Ko'}`
+            : `${(res.freedBytes / (1024 * 1024)).toFixed(2)} ${lang === 'en' ? 'MB' : 'Mo'}`;
+      set({
+        storageStats: res.stats,
+        isClearingCache: false,
+        storageNotice: {
+          tone: 'success',
+          message: i18n.t('settings.storage.cacheCleared', { size: formatted }),
+        },
+      });
+    } catch (err) {
+      set({
+        isClearingCache: false,
+        storageNotice: { tone: 'error', message: formatErrorMessage(err) },
+      });
     }
   },
 }));

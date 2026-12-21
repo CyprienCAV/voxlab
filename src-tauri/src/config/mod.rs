@@ -21,6 +21,9 @@ pub const VALID_THEMES: &[&str] = &[
 
 pub const VALID_LANGUAGES: &[&str] = &["fr", "en"];
 
+pub const DEFAULT_CATALOG_URL: &str =
+    "https://raw.githubusercontent.com/CyprienCAV/voxlab-catalog/main/catalog.json";
+
 pub type MicProfile = CleanMicParams;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,6 +49,8 @@ pub struct AppConfig {
     pub active_preset_id: String,
     pub favorite_preset_ids: Vec<String>,
     pub recent_preset_ids: Vec<String>,
+    // Milestone 4 additions (configurable remote catalog URL)
+    pub catalog_url: String,
 }
 
 impl Default for AppConfig {
@@ -69,6 +74,7 @@ impl Default for AppConfig {
             active_preset_id: "original".to_string(),
             favorite_preset_ids: vec!["escargophone".to_string(), "demon-boss".to_string()],
             recent_preset_ids: vec!["original".to_string()],
+            catalog_url: DEFAULT_CATALOG_URL.to_string(),
         }
     }
 }
@@ -108,6 +114,14 @@ impl AppConfig {
         };
         if self.active_preset_id.trim().is_empty() {
             self.active_preset_id = "original".to_string();
+        }
+        let trimmed_catalog = self.catalog_url.trim().to_string();
+        if trimmed_catalog.is_empty()
+            || crate::packs::catalog::validate_github_https_url(&trimmed_catalog).is_err()
+        {
+            self.catalog_url = DEFAULT_CATALOG_URL.to_string();
+        } else {
+            self.catalog_url = trimmed_catalog;
         }
         for profile in self.mic_profiles.values_mut() {
             *profile = profile.sanitized();
@@ -152,12 +166,20 @@ impl ConfigState {
         self.storage_dir.join("presets")
     }
 
+    pub fn packs_dir(&self) -> PathBuf {
+        self.storage_dir.join("packs")
+    }
+
     pub fn recordings_dir(&self) -> PathBuf {
         self.storage_dir.join("recordings")
     }
 
     pub fn exports_dir(&self) -> PathBuf {
         self.storage_dir.join("exports")
+    }
+
+    pub fn cache_dir(&self) -> PathBuf {
+        self.storage_dir.join("cache")
     }
 
     pub fn snapshot(&self) -> Result<AppConfig, String> {

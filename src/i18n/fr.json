@@ -2,7 +2,7 @@
   "app": {
     "name": "VOXLAB",
     "tagline": "Studio Audio RP",
-    "milestoneBadge": "Jalon 3",
+    "milestoneBadge": "Jalon 4",
     "webPreviewBanner": "Aperçu Web (moteur Windows inactif) — Lancez avec Tauri sur Windows pour le moteur audio WASAPI 48 kHz natif."
   },
   "nav": {
@@ -53,8 +53,11 @@
       "all": "Toutes catégories",
       "utility": "Utilitaire",
       "radio": "Radio",
+      "boss": "Boss / Monstres",
+      "human": "Humain",
       "character": "Personnage",
       "scifi": "Sci-Fi",
+      "ambiance": "Ambiance",
       "custom": "Personnalisée"
     },
     "tiers": {
@@ -65,6 +68,7 @@
     },
     "activeBadge": "Active",
     "builtInBadge": "Intégrée",
+    "catalogBadge": "Catalogue",
     "glitchBadge": "Glitch",
     "nodesCount": "{{count}} modules",
     "emptyFilter": "Aucune voix ne correspond à votre recherche.",
@@ -246,23 +250,67 @@
   },
   "catalog": {
     "title": "Catalogue VOXLAB",
-    "subtitle": "Téléchargez des packs vocaux communautaires vérifiés à la demande depuis GitHub.",
-    "badge": "Prévu au Jalon 4",
-    "ctaFeedback": "Proposer une idée de voix",
-    "repoLabel": "Source prévue : voxlab-catalog (GitHub)",
-    "cards": {
-      "ondemand": {
-        "title": "Téléchargement à la demande",
-        "desc": "L'application reste ultra-légère : vous ne téléchargez que les packs .voxpack dont vous avez besoin."
-      },
-      "security": {
-        "title": "Vérification SHA-256",
-        "desc": "Chaque pack téléchargé est contrôlé cryptographiquement avant installation."
-      },
-      "preview": {
-        "title": "Pré-écoute & Gestion du stockage",
-        "desc": "Écoutez un extrait avant téléchargement et nettoyez l'espace disque local en un clic."
-      }
+    "subtitle": "Téléchargez à la demande des packs vocaux vérifiés par SHA-256 depuis GitHub.",
+    "refresh": "Actualiser",
+    "refreshing": "Chargement...",
+    "ctaFeedback": "Proposer une voix",
+    "searchPlaceholder": "Rechercher une voix, un auteur ou un tag...",
+    "sourceLabel": "Source",
+    "categories": {
+      "all": "Toutes",
+      "radio": "Radio",
+      "boss": "Boss / Monstres",
+      "human": "Humain",
+      "scifi": "Sci-Fi",
+      "ambiance": "Ambiance"
+    },
+    "statusFilters": {
+      "all": "Tout afficher",
+      "installed": "Installées",
+      "updates": "Mises à jour"
+    },
+    "badges": {
+      "ultraLightCpu": "Ultra-léger CPU",
+      "lightCpu": "Léger CPU",
+      "mediumCpu": "Moyen CPU",
+      "heavyCpu": "Intense CPU",
+      "gpuRequired": "GPU Requis",
+      "installed": "Installée",
+      "updateAvailable": "Mise à jour",
+      "active": "Active",
+      "verifiedSha": "SHA-256 vérifié"
+    },
+    "preview": {
+      "play": "Aperçu audio",
+      "stop": "Arrêter",
+      "unavailableTooltip": "Aucun extrait audio disponible pour ce pack pour le moment."
+    },
+    "actions": {
+      "install": "Installer",
+      "activate": "Activer",
+      "active": "Voix active",
+      "update": "Mettre à jour",
+      "remove": "Supprimer",
+      "retry": "Réessayer"
+    },
+    "progress": {
+      "downloading": "Téléchargement {{percent}} %",
+      "verifying": "Vérification SHA-256...",
+      "extracting": "Installation sécurisée...",
+      "done": "Installé"
+    },
+    "notices": {
+      "installed": "Pack « {{name}} » vérifié (SHA-256) et installé.",
+      "removed": "Pack « {{id}} » supprimé proprement.",
+      "offlineCacheBanner": "Mode hors-ligne : affichage du dernier catalogue mis en cache localement."
+    },
+    "empty": {
+      "notPublishedTitle": "Le catalogue distant n'est pas encore publié",
+      "notPublishedDesc": "Le dépôt voxlab-catalog ne contient pas encore de fichier catalog.json accessible (HTTP 404). Dès sa publication, vos packs apparaîtront ici automatiquement.",
+      "networkErrorTitle": "Catalogue distant inaccessible",
+      "networkErrorDesc": "Impossible de joindre GitHub pour le moment et aucun cache local n'est disponible. Vérifiez votre connexion puis réessayez.",
+      "noMatch": "Aucune voix du catalogue ne correspond à vos filtres actuels.",
+      "loading": "Chargement du catalogue GitHub..."
     }
   },
   "settings": {
@@ -366,8 +414,27 @@
         "desc": "Cliquer sur la croix masque VOXLAB dans la zone de notification au lieu de quitter l'application (le moteur audio reste actif)."
       }
     },
+    "storage": {
+      "title": "Stockage local",
+      "subtitle": "Espace disque réellement occupé par vos packs catalogue, presets, enregistrements .wav et cache.",
+      "refresh": "Recalculer",
+      "totalLabel": "Espace total utilisé",
+      "packsLabel": "Voix téléchargées (packs/)",
+      "presetsLabel": "Presets locaux (presets/)",
+      "recordingsLabel": "Enregistrements (.wav)",
+      "cacheLabel": "Cache (cache/)",
+      "itemsCount": "{{count}} éléments",
+      "clearCache": "Vider le cache",
+      "clearingCache": "Nettoyage...",
+      "cacheCleared": "Cache vidé ({{size}} libérés). Vos voix et presets sont intacts.",
+      "installedPacksTitle": "Packs catalogue installés",
+      "installedPacksEmpty": "Aucun pack vocal téléchargé depuis le catalogue pour le moment.",
+      "removePack": "Supprimer",
+      "removingPack": "Suppression...",
+      "packRemoved": "Pack « {{name}} » supprimé du stockage local."
+    },
     "general": {
-      "title": "Général & Stockage",
+      "title": "Général & Configuration",
       "subtitle": "Langue de l'interface et mode de persistance de la configuration.",
       "languageLabel": "Langue de l'interface",
       "portableTitle": "Mode Portable",

@@ -49,21 +49,24 @@
 
 ---
 
-## 3. Architecture des modules (Jalon 3)
+## 3. Architecture des modules (Jalon 4)
 
 ```text
 voxlab/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/             # bug_report.yml, feature_request.yml, voice_request.yml
 │   └── workflows/
-│       └── ci-windows.yml          # Build frontend + cargo check + cargo test (MSVC C++17)
+│       ├── ci-windows.yml          # Build frontend + cargo check + cargo test (MSVC C++17)
+│       └── deploy-pages.yml        # Déploiement GitHub Pages (website/)
 ├── docs/
-│   ├── VOXPACK_SPEC.md             # Spécification .voxpack v1, VoxCode (VOX1:) & futur catalog.json
+│   ├── VOXPACK_SPEC.md             # Spécification .voxpack v1, VoxCode (VOX1:) & catalog.json
 │   └── assets/voxlab-banner.svg    # Bannière vectorielle README (Obsidian Gold)
 ├── public/
 │   └── favicon.svg                 # Favicon SVG par défaut (adapté dynamiquement au thème actif)
 ├── scripts/
 │   └── generate-icons.py           # Générateur reproductible SVG -> PNG/ICO (app & System Tray)
+├── tools/
+│   └── generate_launch_catalog/    # CLI Rust + voices.json générant les 15 .voxpack + catalog.json (SHA-256)
 ├── src/                            # Frontend React 19 + TS + Tailwind v4
 │   ├── components/
 │   │   ├── brand/                  # VoxLabLogo.tsx (SVG pur adaptatif) & voxlabGeometry.ts
@@ -71,7 +74,7 @@ voxlab/
 │   ├── i18n/                       # Configuration i18next, fr.json, en.json
 │   ├── lib/
 │   │   └── tauriBridge.ts          # Pont IPC strict Tauri v2 + fallback Aperçu Web
-│   ├── pages/                      # StudioPage (J3), VoicesPage (J3), CatalogPage (J4), SettingsPage (J1), FeedbackPage (J1)
+│   ├── pages/                      # StudioPage (J3), VoicesPage (J3–J4), CatalogPage (J4), SettingsPage (J1+J4), FeedbackPage (J1)
 │   ├── stores/                     # useAppStore.ts (Zustand)
 │   └── themes/                     # themes.css & themes.ts (5 thèmes CSS variables, défaut Obsidian Gold)
 └── src-tauri/                      # Backend natif Rust / Tauri v2 + FFI C++17
@@ -81,9 +84,11 @@ voxlab/
     ├── build.rs                    # Compilation C++17 (-O3 / /O2) via cc + tauri-build
     └── src/
         ├── main.rs                 # Point d'entrée + mode utilitaire élevé UAC (--elevated-rename-vbcable)
-        ├── lib.rs                  # Initialisation Tauri, System Tray, seeding presets & commandes IPC J1–J3
-        ├── config/mod.rs           # Détection portable.flag, config.json, profils micro, favoris/récents, mode latence
-        ├── packs/mod.rs            # Presets locaux + 4 voix intégrées, export/import .voxpack sécurisé, codec VoxCode
+        ├── lib.rs                  # Initialisation Tauri, System Tray, CatalogState, seeding presets & commandes IPC J1–J4
+        ├── config/mod.rs           # Détection portable.flag, config.json, catalogUrl, profils micro, favoris/récents, mode latence
+        ├── packs/
+        │   ├── mod.rs              # Presets locaux + 4 voix intégrées + packs catalogue, export/import .voxpack sécurisé, VoxCode
+        │   └── catalog.rs          # Client reqwest HTTPS GitHub, cache hors-ligne, vérif SHA-256, stockage disque & cache
         └── audio/
             ├── devices.rs          # Énumération WASAPI (GUID + adaptateur + détection VB-CABLE)
             ├── vbcable.rs          # Statut VB-CABLE, install winget/web, renommage IPropertyStore + UAC
@@ -141,7 +146,7 @@ voxlab/
 - Énumération réelle des périphériques WASAPI (GUID Endpoint + adaptateur) et détection fiable de VB-CABLE même après renommage.
 - Assistant VB-CABLE : statut temps réel, installation guidée (`winget` / site officiel), renommage `VoxLab Microphone` / `VoxLab Engine Input` et restauration des noms d'origine.
 - Vu-mètre RMS & Peak en dBFS temps réel côté Rust (`cpal` WASAPI -> `audio-level`, 30 Hz normal / 10 Hz Mode Patate).
-- 4 thèmes CSS variables (`VOXLAB Cyber`, `Obsidian Amber`, `Midnight Neon`, `Minimal Dark`), option **Thème animé** avec auto-pause sur perte de focus/visibilité, **Mode Patate (Zero-Load)**.
+- 5 thèmes CSS variables (`Obsidian Gold` par défaut, `VOXLAB Cyber`, `Obsidian Amber`, `Midnight Neon`, `Minimal Dark`), option **Thème animé** avec auto-pause sur perte de focus/visibilité, **Mode Patate (Zero-Load)**.
 - Multilingue complet **FR / EN** et page **Feedback GitHub** avec diagnostic système anonymisé.
 
 ### Jalon 2 (Terminé) — Pipeline Audio Lock-Free 48 kHz
@@ -150,19 +155,20 @@ voxlab/
 - Moteur audio temps réel lock-free (`rtrb` + `crossbeam-channel` + atomiques) avec rééchantillonnage automatique (44.1 / 96 kHz ↔ 48 kHz), garde-fou contre le drift horloge, Bypass HRP sans clic et routage double (VB-CABLE + retour casque à chaud).
 - Studio **Custom Pitch & Formants**, bandeau **Santé Audio** (latence réelle en ms, CPU Audio %, xruns) et double vu-mètre Canvas IN / OUT.
 
-### Jalon 3 (Actuel) — Rack DSP Modulaire, Voice Lab, `.voxpack` & `VoxCode`
-- Spécification complète [`docs/VOXPACK_SPEC.md`](docs/VOXPACK_SPEC.md) (`.voxpack` ZIP sécurisé, `VoxCode` `VOX1:`, futur `catalog.json`).
+### Jalon 3 (Terminé) — Rack DSP Modulaire, Voice Lab, `.voxpack` & `VoxCode`
+- Spécification complète [`docs/VOXPACK_SPEC.md`](docs/VOXPACK_SPEC.md) (`.voxpack` ZIP sécurisé, `VoxCode` `VOX1:`, `catalog.json`).
 - Modes de latence Signalsmith commutables à chaud : **`Live`** (2048/512, ~42,7 ms interne, ~63–75 ms pipeline total) et **`Studio`** (~100 ms interne, qualité maximale).
 - Rack DSP modulaire pré-alloué (13 types de nœuds, jusqu'à 12 en série, zéro allocation temps réel) : `pitch_formant`, `harmonizer`, `eq_bandpass`, `saturation`, `bitcrusher`, `ring_mod`, `vocoder`, `convolver` (FFT + 5 IR procédurales + `.wav`), `reverb`, `echo`, `modulation`, `pitch_quantizer`, `vocal_trigger`.
 - Transitions 80 ms sans clic (`crossfade` / `glitch_burst`) avec désallocation hors thread audio + système de **Macros** (1 à 3 macro-curseurs multi-cibles) et bascule **Simple / Expert**.
 - **Voice Lab** : boucle d'enregistrement locale 4 s (`LoopTester`) avec garde mute VB-CABLE + enregistreur rapide `.wav` lock-free (`hound`).
 - Gestionnaire de presets locaux + 4 voix intégrées (`original`, `escargophone`, `demon-boss`, `cyborg-pacifista`), page **Mes Voix** (recherche, filtres, Favoris, Récents), export/import `.voxpack` (anti-Zip-Slip, max 10 Mo, max 12 nœuds) et partage `VoxCode` avec prévisualisation.
 
-### Jalon 4 — Catalogue GitHub à la demande
-- Intégration du dépôt `voxlab-catalog` avec téléchargement à la demande.
-- Pré-écoute audio avant installation.
-- Vérification d'intégrité **SHA-256** des packs téléchargés.
-- Gestionnaire de stockage local, favoris et voix récentes.
+### Jalon 4 (Actuel) — Catalogue GitHub à la demande, Vérification SHA-256 & Stockage
+- Client asynchrone `reqwest` (`src-tauri/src/packs/catalog.rs`) avec source configurable dans `config.json` (`catalogUrl`), validation stricte HTTPS + liste blanche de domaines GitHub, et cache mémoire + disque (`cache/catalog.json`) pour le mode hors-ligne.
+- Téléchargement en streaming avec suivi en temps réel (`catalog-download-progress`), vérification cryptographique **SHA-256** obligatoire avant extraction, audit anti-Zip-Slip / limites `VOXPACK_SPEC.md` et nettoyage garanti des fichiers temporaires en cas d'échec.
+- Installation dans `packs/` (`%APPDATA%\VoxLab\packs\` ou `./data/packs/` en mode portable), intégration transparente dans **Mes Voix** (badge `Catalogue`, favoris et récents), pré-écoute `<audio>` native (0 DSP JS) et suppression propre avec retour sur `original`.
+- **Gestionnaire de stockage** dans `SettingsPage.tsx` : calcul réel (`packs/`, `presets/`, `recordings/`, `cache/`), vidage ciblé du cache (`clear_cache`) et suppression rapide d'un pack en 1 clic.
+- Générateur CLI reproductible `tools/generate_launch_catalog/` validant et construisant les 15 voix de lancement (FR/EN, 1–3 macros, `ultra-light`, 100 % DSP/IR procéduraux).
 
 ### Jalon 5 — Hotkeys, Performance Tray & Distribution
 - Raccourcis globaux (Toggle voix, Push-to-Voice, HRP Bypass, Bip censure 1 kHz) avec bip privé dans le casque.
