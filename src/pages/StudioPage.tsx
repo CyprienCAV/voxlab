@@ -1,27 +1,40 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
   Cable,
+  Check,
+  Circle,
+  Copy,
   Cpu,
+  Download,
   Filter,
   Headphones,
   Info,
+  Layers,
   Link2,
   Mic,
+  Pause,
+  Play,
   Power,
+  Repeat,
   RotateCcw,
+  Save,
   Settings,
   Shield,
   ShieldAlert,
   Sliders,
   Sparkles,
+  Square,
+  Trash2,
   Volume2,
   Waves,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { DspRackEditor } from '../components/DspRackEditor';
 import { DualVuMeter } from '../components/DualVuMeter';
+import type { LatencyMode } from '../lib/tauriBridge';
 import { useAppStore } from '../stores/useAppStore';
 
 const PITCH_PRESETS = [-12, -6, 0, 6, 12] as const;
@@ -109,26 +122,54 @@ export function StudioPage() {
   const config = useAppStore((s) => s.config);
   const devices = useAppStore((s) => s.devices);
   const vbCableStatus = useAppStore((s) => s.vbCableStatus);
+  const presets = useAppStore((s) => s.presets);
   const engineState = useAppStore((s) => s.engineState);
   const params = useAppStore((s) => s.engineParams);
   const telemetry = useAppStore((s) => s.engineTelemetry);
   const isEngineBusy = useAppStore((s) => s.isEngineBusy);
   const engineError = useAppStore((s) => s.engineError);
+  const studioNotice = useAppStore((s) => s.studioNotice);
 
   const toggleEngine = useAppStore((s) => s.toggleEngine);
   const setBypassHrp = useAppStore((s) => s.setBypassHrp);
   const setMonitorEnabled = useAppStore((s) => s.setMonitorEnabled);
+  const setLatencyMode = useAppStore((s) => s.setLatencyMode);
   const updateEngineParams = useAppStore((s) => s.updateEngineParams);
   const updateMicProfile = useAppStore((s) => s.updateMicProfile);
   const resetPitchFormants = useAppStore((s) => s.resetPitchFormants);
+  const setMacroValue = useAppStore((s) => s.setMacroValue);
+  const saveActivePreset = useAppStore((s) => s.saveActivePreset);
+  const activatePreset = useAppStore((s) => s.activatePreset);
+  const encodeVoxcode = useAppStore((s) => s.encodeVoxcode);
+  const exportVoxpack = useAppStore((s) => s.exportVoxpack);
+  const startLoopRecord = useAppStore((s) => s.startLoopRecord);
+  const stopLoopRecord = useAppStore((s) => s.stopLoopRecord);
+  const setLoopPlayback = useAppStore((s) => s.setLoopPlayback);
+  const clearLoop = useAppStore((s) => s.clearLoop);
+  const toggleWavRecording = useAppStore((s) => s.toggleWavRecording);
   const clearEngineError = useAppStore((s) => s.clearEngineError);
+  const clearStudioNotice = useAppStore((s) => s.clearStudioNotice);
   const setActivePage = useAppStore((s) => s.setActivePage);
+
+  const [editorMode, setEditorMode] = useState<'simple' | 'expert'>('simple');
+  const [showSaveAs, setShowSaveAs] = useState(false);
+  const [saveAsName, setSaveAsName] = useState('');
+  const [copiedVoxcode, setCopiedVoxcode] = useState(false);
 
   const isRunning = telemetry.isRunning;
   const bypassHrp = engineState?.bypassHrp ?? telemetry.bypassHrp;
   const monitorEnabled = engineState?.monitorEnabled ?? false;
+  const latencyMode: LatencyMode =
+    engineState?.latencyMode ?? config.latencyMode ?? 'live';
+  const activePresetId = engineState?.activePresetId ?? config.activePresetId ?? 'original';
+  const activePreset = useMemo(
+    () => presets.find((p) => p.id === activePresetId),
+    [presets, activePresetId],
+  );
+  const dspNodes = engineState?.dspNodes ?? [];
+  const macros = engineState?.macros ?? [];
+  const enabledNodesCount = dspNodes.filter((n) => n.enabled).length;
 
-  // Resolve friendly microphone & VB-CABLE display names
   const activeMicName = useMemo(() => {
     if (engineState?.activeInputName) return engineState.activeInputName;
     const found = devices.find(
@@ -155,14 +196,21 @@ export function StudioPage() {
     return count;
   }, [params.hpfEnabled, params.rnnoiseEnabled, params.gateEnabled, params.limiterEnabled]);
 
-  // Theoretical latency preview when stopped (~100 ms Signalsmith + 10 ms RNNoise + ~20 ms WASAPI)
+  // Theoretical latency preview when stopped (Live ~43 ms Signalsmith vs Studio ~100 ms)
   const displayedLatencyMs = useMemo(() => {
     if (isRunning && telemetry.latencyMs > 0) {
       return telemetry.latencyMs;
     }
-    const algoMs = (params.rnnoiseEnabled ? 10 : 0) + (bypassHrp ? 0 : 100);
-    return algoMs + 20;
-  }, [isRunning, telemetry.latencyMs, params.rnnoiseEnabled, bypassHrp]);
+    const hasStretch = dspNodes.some(
+      (n) => n.enabled && (n.type === 'pitch_formant' || n.type === 'harmonizer'),
+    );
+    const hasConv = dspNodes.some((n) => n.enabled && n.type === 'convolver');
+    const stretchMs =
+      bypassHrp || !hasStretch ? 0 : latencyMode === 'live' ? 43 : 100;
+    const convMs = bypassHrp || !hasConv ? 0 : 11;
+    const rnnoiseMs = params.rnnoiseEnabled ? 10 : 0;
+    return 20 + rnnoiseMs + stretchMs + convMs;
+  }, [isRunning, telemetry.latencyMs, dspNodes, bypassHrp, latencyMode, params.rnnoiseEnabled]);
 
   const cpuColorClass =
     telemetry.dspCpuPercent > 70
@@ -177,7 +225,7 @@ export function StudioPage() {
     : params.gateEnabled && !telemetry.gateOpen
       ? 'bg-[var(--status-warning)]'
       : 'bg-[var(--status-success)]';
-  const pitchLed = !isRunning
+  const rackLed = !isRunning
     ? 'bg-[var(--text-muted)]'
     : bypassHrp
       ? 'bg-[var(--status-warning)]'
@@ -191,9 +239,36 @@ export function StudioPage() {
           ? 'bg-[var(--status-success)]'
           : 'bg-[var(--status-warning)]';
 
+  const handleCopyVoxcode = async () => {
+    const code = await encodeVoxcode(activePresetId);
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedVoxcode(true);
+      window.setTimeout(() => setCopiedVoxcode(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const handleConfirmSaveAs = async () => {
+    if (!saveAsName.trim()) return;
+    await saveActivePreset(saveAsName.trim());
+    setSaveAsName('');
+    setShowSaveAs(false);
+  };
+
+  const loopStatus = telemetry.loopStatus;
+  const loopProgressPct =
+    loopStatus === 'recording'
+      ? Math.min(100, (telemetry.loopDurationSec / 4.0) * 100)
+      : telemetry.loopDurationSec > 0
+        ? Math.min(100, (telemetry.loopPositionSec / telemetry.loopDurationSec) * 100)
+        : 0;
+
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 pb-4">
-      {/* Page Header */}
+      {/* Page Header + Simple/Expert Mode Switch */}
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
@@ -202,23 +277,54 @@ export function StudioPage() {
           <p className="mt-1 text-sm text-[var(--text-secondary)]">{t('studio.subtitle')}</p>
         </div>
 
-        <button
-          id="studio-open-settings-btn"
-          type="button"
-          onClick={() => setActivePage('settings')}
-          className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
-        >
-          <Settings className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-          <span>{t('studio.health.configureDevices')}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1 text-xs">
+            <button
+              id="studio-mode-simple-btn"
+              type="button"
+              onClick={() => setEditorMode('simple')}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors ${
+                editorMode === 'simple'
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Sliders className="h-3.5 w-3.5" />
+              <span>{t('studio.modeSimple')}</span>
+            </button>
+            <button
+              id="studio-mode-expert-btn"
+              type="button"
+              onClick={() => setEditorMode('expert')}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold transition-colors ${
+                editorMode === 'expert'
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              <span>{t('studio.modeExpert')}</span>
+            </button>
+          </div>
+
+          <button
+            id="studio-open-settings-btn"
+            type="button"
+            onClick={() => setActivePage('settings')}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+          >
+            <Settings className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+            <span>{t('studio.health.configureDevices')}</span>
+          </button>
+        </div>
       </header>
 
       {/* ================================================================= */}
-      {/* 1. AUDIO HEALTH BANNER (SCHÉMA PIPELINE + CPU + LATENCE + XRUNS)   */}
+      {/* 1. AUDIO HEALTH BANNER + LIVE / STUDIO LATENCY MODE SWITCH        */}
       {/* ================================================================= */}
       <section className="studio-panel flex flex-col gap-4 rounded-2xl p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Cpu className="h-4 w-4 text-[var(--accent-primary)]" />
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
               {t('studio.health.title')}
@@ -247,6 +353,34 @@ export function StudioPage() {
                   ? t('studio.health.statusRunning')
                   : t('studio.health.statusStopped')}
             </span>
+
+            {/* Latency Mode Switch (Live vs Studio) */}
+            <div className="ml-2 flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)]/80 p-0.5 text-[11px]">
+              <button
+                id="latency-mode-live-btn"
+                type="button"
+                onClick={() => void setLatencyMode('live')}
+                className={`cursor-pointer rounded-md px-2 py-0.5 font-semibold transition-colors ${
+                  latencyMode === 'live'
+                    ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {t('studio.health.modeLive')}
+              </button>
+              <button
+                id="latency-mode-studio-btn"
+                type="button"
+                onClick={() => void setLatencyMode('studio')}
+                className={`cursor-pointer rounded-md px-2 py-0.5 font-semibold transition-colors ${
+                  latencyMode === 'studio'
+                    ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {t('studio.health.modeStudio')}
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 font-mono text-xs">
@@ -282,14 +416,16 @@ export function StudioPage() {
 
         {/* Horizontal Signal Flow Schematic */}
         <div className="grid items-center gap-2 lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr]">
-          {/* Stage 1: Mic */}
           <div className="flex items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/75 px-3 py-2.5">
             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${micLed}`} />
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                 {t('studio.health.micNode')}
               </p>
-              <p className="truncate text-xs font-semibold text-[var(--text-primary)]" title={activeMicName}>
+              <p
+                className="truncate text-xs font-semibold text-[var(--text-primary)]"
+                title={activeMicName}
+              >
                 {activeMicName}
               </p>
             </div>
@@ -297,7 +433,6 @@ export function StudioPage() {
 
           <ArrowRight className="mx-auto hidden h-4 w-4 text-[var(--text-muted)] lg:block" />
 
-          {/* Stage 2: Clean Mic */}
           <div className="flex items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/75 px-3 py-2.5">
             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${cleanLed}`} />
             <div className="min-w-0">
@@ -312,7 +447,6 @@ export function StudioPage() {
 
           <ArrowRight className="mx-auto hidden h-4 w-4 text-[var(--text-muted)] lg:block" />
 
-          {/* Stage 3: Pitch & Formants */}
           <div
             className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 ${
               bypassHrp
@@ -320,22 +454,24 @@ export function StudioPage() {
                 : 'border-[var(--border-subtle)] bg-[var(--bg-app)]/75'
             }`}
           >
-            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${pitchLed}`} />
+            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${rackLed}`} />
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                {t('studio.health.pitchNode')}
+                {t('studio.health.rackNode')}
               </p>
               <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
                 {bypassHrp
                   ? t('studio.health.pitchBypassed')
-                  : `${formatSigned(params.pitchSemitones, 'st')} · ${displayedLatencyMs.toFixed(0)} ms`}
+                  : t('studio.health.rackSummary', {
+                      count: enabledNodesCount,
+                      ms: displayedLatencyMs.toFixed(0),
+                    })}
               </p>
             </div>
           </div>
 
           <ArrowRight className="mx-auto hidden h-4 w-4 text-[var(--text-muted)] lg:block" />
 
-          {/* Stage 4: VB-CABLE Output */}
           <button
             type="button"
             onClick={() => setActivePage('settings')}
@@ -358,11 +494,140 @@ export function StudioPage() {
       </section>
 
       {/* ================================================================= */}
-      {/* 2. MAIN TRANSPORT CONTROLS (POWER + BYPASS HRP + HEAR MYSELF)     */}
+      {/* 2. ACTIVE PRESET ACTION BAR                                       */}
+      {/* ================================================================= */}
+      <section className="studio-panel flex flex-col gap-3 rounded-2xl p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-medium text-[var(--text-muted)]">
+              {t('studio.activePresetLabel')}:
+            </span>
+            <select
+              id="studio-active-preset-select"
+              value={activePresetId}
+              onChange={(e) => void activatePreset(e.target.value)}
+              className="studio-select min-w-[200px] py-1.5 text-xs font-semibold"
+            >
+              {presets.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              id="studio-save-preset-btn"
+              type="button"
+              onClick={() => void saveActivePreset()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-contrast)] transition-opacity hover:opacity-90"
+            >
+              <Save className="h-3.5 w-3.5" />
+              <span>{t('studio.presetActions.save')}</span>
+            </button>
+
+            <button
+              id="studio-save-as-btn"
+              type="button"
+              onClick={() => {
+                setSaveAsName(activePreset ? `${activePreset.name} Custom` : '');
+                setShowSaveAs((v) => !v);
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+            >
+              <span>{t('studio.presetActions.saveAs')}</span>
+            </button>
+
+            <button
+              id="studio-reset-preset-btn"
+              type="button"
+              onClick={() => void activatePreset(activePresetId)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>{t('studio.presetActions.reset')}</span>
+            </button>
+
+            <button
+              id="studio-copy-voxcode-btn"
+              type="button"
+              onClick={() => void handleCopyVoxcode()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+            >
+              {copiedVoxcode ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[var(--status-success)]" />
+                  <span>{t('studio.presetActions.copiedVoxcode')}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                  <span>{t('studio.presetActions.copyVoxcode')}</span>
+                </>
+              )}
+            </button>
+
+            <button
+              id="studio-export-voxpack-btn"
+              type="button"
+              onClick={() => void exportVoxpack(activePresetId)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+            >
+              <Download className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              <span>{t('studio.presetActions.exportVoxpack')}</span>
+            </button>
+          </div>
+        </div>
+
+        {showSaveAs && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+            <input
+              type="text"
+              value={saveAsName}
+              onChange={(e) => setSaveAsName(e.target.value)}
+              placeholder={t('studio.presetActions.saveAsPlaceholder')}
+              className="studio-input min-w-[220px] flex-1 py-1.5 text-xs"
+            />
+            <button
+              type="button"
+              onClick={() => void handleConfirmSaveAs()}
+              className="cursor-pointer rounded-xl bg-[var(--accent-primary)] px-3.5 py-1.5 text-xs font-bold text-[var(--accent-contrast)]"
+            >
+              {t('studio.presetActions.confirmSaveAs')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSaveAs(false)}
+              className="cursor-pointer rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-secondary)]"
+            >
+              {t('studio.presetActions.cancel')}
+            </button>
+          </div>
+        )}
+
+        {studioNotice && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-xl border border-[var(--status-success)]/40 bg-[var(--status-success)]/12 px-3.5 py-2 text-xs text-[var(--status-success)]"
+          >
+            <span className="truncate">{studioNotice.message}</span>
+            <button
+              type="button"
+              onClick={clearStudioNotice}
+              className="cursor-pointer font-bold opacity-80 hover:opacity-100"
+            >
+              ×
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* ================================================================= */}
+      {/* 3. TRANSPORT + VOICE LAB 4s LOOP TESTER & WAV RECORDER            */}
       {/* ================================================================= */}
       <section className="studio-panel flex flex-col gap-4 rounded-2xl p-4">
         <div className="flex flex-wrap items-center gap-3">
-          {/* Primary Power Button */}
           <button
             id="studio-engine-power-btn"
             type="button"
@@ -386,7 +651,6 @@ export function StudioPage() {
             </span>
           </button>
 
-          {/* Quick Bypass HRP */}
           <button
             id="studio-bypass-hrp-btn"
             type="button"
@@ -401,7 +665,6 @@ export function StudioPage() {
             <span>{t('studio.transport.bypassHrp')}</span>
           </button>
 
-          {/* Hear Myself (Monitor Toggle) */}
           <button
             id="studio-hear-myself-btn"
             type="button"
@@ -420,7 +683,6 @@ export function StudioPage() {
             <span>{t('studio.transport.hearMyself')}</span>
           </button>
 
-          {/* Volume Sliders */}
           <div className="ml-auto grid min-w-[260px] flex-1 grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-md">
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between text-[11px]">
@@ -472,6 +734,159 @@ export function StudioPage() {
           </div>
         </div>
 
+        {/* Voice Lab Tools Row: 4s Loop Tester + Quick WAV Recorder */}
+        <div className="grid gap-3 border-t border-[var(--border-subtle)] pt-3 lg:grid-cols-12">
+          {/* 4-Second Loop Tester */}
+          <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 p-3.5 lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Repeat className="h-4 w-4 text-[var(--accent-primary)]" />
+                <span className="text-xs font-semibold text-[var(--text-primary)]">
+                  {t('studio.voiceLab.loopTitle')}
+                </span>
+                <span className="rounded-md bg-[var(--bg-panel)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                  {t(`studio.voiceLab.loopStates.${loopStatus}`)} ·{' '}
+                  {telemetry.loopDurationSec.toFixed(1)}s / 4.0s
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {loopStatus === 'recording' ? (
+                  <button
+                    id="loop-stop-rec-btn"
+                    type="button"
+                    onClick={() => void stopLoopRecord()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--status-danger)] bg-[var(--status-danger)]/20 px-2.5 py-1 text-xs font-semibold text-[var(--status-danger)]"
+                  >
+                    <Square className="h-3 w-3" />
+                    <span>{t('studio.voiceLab.loopStopRec')}</span>
+                  </button>
+                ) : (
+                  <button
+                    id="loop-start-rec-btn"
+                    type="button"
+                    onClick={() => void startLoopRecord()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                  >
+                    <Circle className="h-3 w-3 fill-[var(--status-danger)] text-[var(--status-danger)]" />
+                    <span>{t('studio.voiceLab.loopRec')}</span>
+                  </button>
+                )}
+
+                <button
+                  id="loop-play-toggle-btn"
+                  type="button"
+                  disabled={loopStatus === 'idle' || loopStatus === 'recording'}
+                  onClick={() => void setLoopPlayback(loopStatus !== 'playing')}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {loopStatus === 'playing' ? (
+                    <>
+                      <Pause className="h-3 w-3 text-[var(--accent-primary)]" />
+                      <span>{t('studio.voiceLab.loopPause')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3 w-3 text-[var(--accent-primary)]" />
+                      <span>{t('studio.voiceLab.loopPlay')}</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  id="loop-clear-btn"
+                  type="button"
+                  disabled={loopStatus === 'idle'}
+                  onClick={() => void clearLoop()}
+                  title={t('studio.voiceLab.loopClear')}
+                  className="cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+              <div
+                className={`h-full transition-all ${
+                  loopStatus === 'recording'
+                    ? 'bg-[var(--status-danger)]'
+                    : 'bg-[var(--accent-primary)]'
+                }`}
+                style={{ width: `${loopProgressPct}%` }}
+              />
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+              <input
+                type="checkbox"
+                checked={telemetry.loopMuteVirtual}
+                onChange={(e) =>
+                  void setLoopPlayback(loopStatus === 'playing', e.target.checked)
+                }
+                className="h-3.5 w-3.5 accent-[var(--accent-primary)]"
+              />
+              <span>{t('studio.voiceLab.loopMuteVirtual')}</span>
+            </label>
+          </div>
+
+          {/* Quick WAV Recorder */}
+          <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 p-3.5 lg:col-span-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Circle
+                  className={`h-3.5 w-3.5 ${
+                    telemetry.isRecordingWav
+                      ? 'fill-[var(--status-danger)] text-[var(--status-danger)]'
+                      : 'text-[var(--accent-primary)]'
+                  }`}
+                />
+                <span className="text-xs font-semibold text-[var(--text-primary)]">
+                  {t('studio.voiceLab.wavTitle')}
+                </span>
+              </div>
+
+              <button
+                id="wav-record-toggle-btn"
+                type="button"
+                onClick={() => void toggleWavRecording()}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition-colors ${
+                  telemetry.isRecordingWav
+                    ? 'border-[var(--status-danger)] bg-[var(--status-danger)]/20 text-[var(--status-danger)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                {telemetry.isRecordingWav ? (
+                  <>
+                    <Square className="h-3 w-3" />
+                    <span>
+                      {t('studio.voiceLab.wavStop')} ({telemetry.wavRecordingSec.toFixed(1)}s)
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Circle className="h-3 w-3 fill-[var(--status-danger)] text-[var(--status-danger)]" />
+                    <span>{t('studio.voiceLab.wavRec')}</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="truncate font-mono text-[11px] text-[var(--text-muted)]">
+              {engineState?.lastWavPath ? (
+                <span title={engineState.lastWavPath}>
+                  {t('studio.voiceLab.wavSaved')}{' '}
+                  <strong className="text-[var(--text-secondary)]">
+                    {engineState.lastWavPath}
+                  </strong>
+                </span>
+              ) : (
+                <span>{t('studio.voiceLab.wavIdle')}</span>
+              )}
+            </div>
+          </div>
+        </div>
+
         {/* Engine Errors / Warnings */}
         {engineError && (
           <div
@@ -508,144 +923,197 @@ export function StudioPage() {
       </section>
 
       {/* ================================================================= */}
-      {/* 3. HERO CUSTOM PITCH & FORMANTS  +  CLEAN MIC PANEL               */}
+      {/* 4. MAIN WORKSPACE: SIMPLE (PITCH + MACROS) OR EXPERT (DSP RACK)   */}
+      {/*    ALONGSIDE CLEAN MIC PANEL                                      */}
       {/* ================================================================= */}
       <div className="grid gap-5 lg:grid-cols-12">
-        {/* HERO: Custom Pitch & Formants (7 cols) */}
-        <section className="studio-panel flex flex-col gap-5 rounded-2xl p-5 lg:col-span-7">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
-                <Sliders className="h-4 w-4 text-[var(--accent-primary)]" />
-                <span>{t('studio.pitch.title')}</span>
-              </h2>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                {t('studio.pitch.subtitle')}
-              </p>
-            </div>
+        <div className="flex flex-col gap-5 lg:col-span-7">
+          {editorMode === 'simple' ? (
+            <>
+              {/* Macro Sliders (1-3 voice macros) */}
+              <section className="studio-panel flex flex-col gap-3.5 rounded-2xl p-5">
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
+                    <Sparkles className="h-4 w-4 text-[var(--accent-primary)]" />
+                    <span>{t('studio.macros.title')}</span>
+                  </h2>
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                    {t('studio.macros.subtitle')}
+                  </p>
+                </div>
 
-            <button
-              id="studio-pitch-reset-btn"
-              type="button"
-              onClick={() => void resetPitchFormants()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
-            >
-              <RotateCcw className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-              <span>{t('studio.pitch.reset')}</span>
-            </button>
-          </div>
+                {macros.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-app)]/50 px-3.5 py-3 text-xs text-[var(--text-muted)]">
+                    {t('studio.macros.empty')}
+                  </p>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {macros.map((mac) => (
+                      <div
+                        key={mac.id}
+                        className="flex flex-col gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 p-3.5"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-[var(--text-primary)]">
+                            {mac.label}
+                          </span>
+                          <span className="font-mono font-bold text-[var(--accent-secondary)]">
+                            {Math.round(mac.value * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          value={mac.value}
+                          onChange={(e) =>
+                            void setMacroValue(mac.id, Number(e.target.value))
+                          }
+                          className="studio-slider"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
 
-          {bypassHrp && (
-            <div className="flex items-center gap-2 rounded-xl border border-[var(--status-warning)]/40 bg-[var(--status-warning)]/12 px-3.5 py-2.5 text-xs text-[var(--status-warning)]">
-              <ShieldAlert className="h-4 w-4 shrink-0" />
-              <span>{t('studio.pitch.bypassNotice')}</span>
-            </div>
-          )}
+              {/* Hero Custom Pitch & Formants */}
+              <section className="studio-panel flex flex-col gap-5 rounded-2xl p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
+                      <Sliders className="h-4 w-4 text-[var(--accent-primary)]" />
+                      <span>{t('studio.pitch.title')}</span>
+                    </h2>
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                      {t('studio.pitch.subtitle')}
+                    </p>
+                  </div>
 
-          {/* Pitch Slider (-24.0 to +24.0, step 0.1) */}
-          <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 p-4">
-            <div className="flex items-baseline justify-between gap-2">
-              <label
-                htmlFor="slider-pitch-semitones"
-                className="text-sm font-semibold text-[var(--text-primary)]"
-              >
-                {t('studio.pitch.pitchLabel')}
-              </label>
-              <span className="rounded-lg bg-[var(--accent-soft)] px-2.5 py-1 font-mono text-sm font-bold text-[var(--accent-secondary)]">
-                {formatSigned(params.pitchSemitones, t('studio.pitch.semitonesUnit'))}
-              </span>
-            </div>
-
-            <input
-              id="slider-pitch-semitones"
-              type="range"
-              min={-24}
-              max={24}
-              step={0.1}
-              value={params.pitchSemitones}
-              onChange={(e) =>
-                void updateEngineParams({ pitchSemitones: Number(e.target.value) })
-              }
-              className="studio-slider"
-            />
-
-            <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
-              <span>-24.0</span>
-              <span>-12.0</span>
-              <span>0.0</span>
-              <span>+12.0</span>
-              <span>+24.0</span>
-            </div>
-
-            {/* Quick Semitone Buttons */}
-            <div className="mt-1 grid grid-cols-5 gap-2">
-              {PITCH_PRESETS.map((preset) => {
-                const isSelected = Math.abs(params.pitchSemitones - preset) < 0.05;
-                return (
                   <button
-                    key={preset}
-                    id={`pitch-preset-${preset}`}
+                    id="studio-pitch-reset-btn"
                     type="button"
-                    onClick={() => void updateEngineParams({ pitchSemitones: preset })}
-                    className={`cursor-pointer rounded-lg border py-1.5 font-mono text-xs font-semibold transition-colors ${
-                      isSelected
-                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-                    }`}
+                    onClick={() => void resetPitchFormants()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
                   >
-                    {preset > 0 ? `+${preset}` : preset}
+                    <RotateCcw className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                    <span>{t('studio.pitch.reset')}</span>
                   </button>
-                );
-              })}
-            </div>
-          </div>
+                </div>
 
-          {/* Formants Slider (-12.0 to +12.0, step 0.1) */}
-          <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 p-4">
-            <div className="flex items-baseline justify-between gap-2">
-              <label
-                htmlFor="slider-formant-semitones"
-                className="text-sm font-semibold text-[var(--text-primary)]"
-              >
-                {t('studio.pitch.formantLabel')}
-              </label>
-              <span className="rounded-lg bg-[var(--bg-elevated)] px-2.5 py-1 font-mono text-sm font-bold text-[var(--text-primary)]">
-                {formatSigned(params.formantSemitones, t('studio.pitch.semitonesUnit'))}
-              </span>
-            </div>
+                {bypassHrp && (
+                  <div className="flex items-center gap-2 rounded-xl border border-[var(--status-warning)]/40 bg-[var(--status-warning)]/12 px-3.5 py-2.5 text-xs text-[var(--status-warning)]">
+                    <ShieldAlert className="h-4 w-4 shrink-0" />
+                    <span>{t('studio.pitch.bypassNotice')}</span>
+                  </div>
+                )}
 
-            <input
-              id="slider-formant-semitones"
-              type="range"
-              min={-12}
-              max={12}
-              step={0.1}
-              value={params.formantSemitones}
-              onChange={(e) =>
-                void updateEngineParams({ formantSemitones: Number(e.target.value) })
-              }
-              className="studio-slider"
-            />
+                <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 p-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <label
+                      htmlFor="slider-pitch-semitones"
+                      className="text-sm font-semibold text-[var(--text-primary)]"
+                    >
+                      {t('studio.pitch.pitchLabel')}
+                    </label>
+                    <span className="rounded-lg bg-[var(--accent-soft)] px-2.5 py-1 font-mono text-sm font-bold text-[var(--accent-secondary)]">
+                      {formatSigned(params.pitchSemitones, t('studio.pitch.semitonesUnit'))}
+                    </span>
+                  </div>
 
-            <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
-              <span>-12.0</span>
-              <span>-6.0</span>
-              <span>0.0</span>
-              <span>+6.0</span>
-              <span>+12.0</span>
-            </div>
-          </div>
+                  <input
+                    id="slider-pitch-semitones"
+                    type="range"
+                    min={-24}
+                    max={24}
+                    step={0.1}
+                    value={params.pitchSemitones}
+                    onChange={(e) =>
+                      void updateEngineParams({ pitchSemitones: Number(e.target.value) })
+                    }
+                    className="studio-slider"
+                  />
 
-          {/* Preserve Formants Toggle */}
-          <CleanMicToggle
-            id="toggle-preserve-formants"
-            title={t('studio.pitch.preserveFormants')}
-            description={t('studio.pitch.preserveFormantsDesc')}
-            checked={params.preserveFormants}
-            icon={<Link2 className="h-4 w-4" />}
-            onChange={(next) => void updateEngineParams({ preserveFormants: next })}
-          />
-        </section>
+                  <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
+                    <span>-24.0</span>
+                    <span>-12.0</span>
+                    <span>0.0</span>
+                    <span>+12.0</span>
+                    <span>+24.0</span>
+                  </div>
+
+                  <div className="mt-1 grid grid-cols-5 gap-2">
+                    {PITCH_PRESETS.map((preset) => {
+                      const isSelected = Math.abs(params.pitchSemitones - preset) < 0.05;
+                      return (
+                        <button
+                          key={preset}
+                          id={`pitch-preset-${preset}`}
+                          type="button"
+                          onClick={() => void updateEngineParams({ pitchSemitones: preset })}
+                          className={`cursor-pointer rounded-lg border py-1.5 font-mono text-xs font-semibold transition-colors ${
+                            isSelected
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {preset > 0 ? `+${preset}` : preset}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 p-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <label
+                      htmlFor="slider-formant-semitones"
+                      className="text-sm font-semibold text-[var(--text-primary)]"
+                    >
+                      {t('studio.pitch.formantLabel')}
+                    </label>
+                    <span className="rounded-lg bg-[var(--bg-elevated)] px-2.5 py-1 font-mono text-sm font-bold text-[var(--text-primary)]">
+                      {formatSigned(params.formantSemitones, t('studio.pitch.semitonesUnit'))}
+                    </span>
+                  </div>
+
+                  <input
+                    id="slider-formant-semitones"
+                    type="range"
+                    min={-12}
+                    max={12}
+                    step={0.1}
+                    value={params.formantSemitones}
+                    onChange={(e) =>
+                      void updateEngineParams({ formantSemitones: Number(e.target.value) })
+                    }
+                    className="studio-slider"
+                  />
+
+                  <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
+                    <span>-12.0</span>
+                    <span>-6.0</span>
+                    <span>0.0</span>
+                    <span>+6.0</span>
+                    <span>+12.0</span>
+                  </div>
+                </div>
+
+                <CleanMicToggle
+                  id="toggle-preserve-formants"
+                  title={t('studio.pitch.preserveFormants')}
+                  description={t('studio.pitch.preserveFormantsDesc')}
+                  checked={params.preserveFormants}
+                  icon={<Link2 className="h-4 w-4" />}
+                  onChange={(next) => void updateEngineParams({ preserveFormants: next })}
+                />
+              </section>
+            </>
+          ) : (
+            <DspRackEditor />
+          )}
+        </div>
 
         {/* CLEAN MIC PANEL (5 cols) */}
         <section className="studio-panel flex flex-col gap-4 rounded-2xl p-5 lg:col-span-5">
@@ -665,7 +1133,6 @@ export function StudioPage() {
             </p>
           </div>
 
-          {/* Input Gain (-12 dB to +24 dB) */}
           <div className="flex flex-col gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 p-3.5">
             <div className="flex items-center justify-between text-xs">
               <label
@@ -699,7 +1166,6 @@ export function StudioPage() {
             </div>
           </div>
 
-          {/* HPF 80 Hz */}
           <CleanMicToggle
             id="toggle-hpf"
             title={t('studio.cleanMic.hpf.title')}
@@ -709,7 +1175,6 @@ export function StudioPage() {
             onChange={(next) => void updateMicProfile({ hpfEnabled: next })}
           />
 
-          {/* RNNoise AI CPU */}
           <CleanMicToggle
             id="toggle-rnnoise"
             title={t('studio.cleanMic.rnnoise.title')}
@@ -719,7 +1184,6 @@ export function StudioPage() {
             onChange={(next) => void updateMicProfile({ rnnoiseEnabled: next })}
           />
 
-          {/* Noise Gate + Threshold + Live Open/Closed LED */}
           <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 p-3.5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
@@ -814,7 +1278,6 @@ export function StudioPage() {
             </div>
           </div>
 
-          {/* Safety Limiter -1.0 dBFS */}
           <CleanMicToggle
             id="toggle-limiter"
             title={t('studio.cleanMic.limiter.title')}
@@ -826,9 +1289,7 @@ export function StudioPage() {
         </section>
       </div>
 
-      {/* ================================================================= */}
-      {/* 4. DUAL CANVAS VU METER (RAW INPUT vs PROCESSED OUTPUT)           */}
-      {/* ================================================================= */}
+      {/* 5. Dual Real-Time Canvas VU Meter */}
       <DualVuMeter />
     </div>
   );

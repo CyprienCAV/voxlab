@@ -8,9 +8,31 @@ struct VoxlabStretch {
     signalsmith::stretch::SignalsmithStretch<float> stretch;
 };
 
+static void apply_latency_mode(
+    signalsmith::stretch::SignalsmithStretch<float>& stretch,
+    int channels,
+    float sample_rate,
+    int latency_mode
+) {
+    if (latency_mode == 0) {
+        // Live mode: pure radix-2 block=2048 (42.67 ms @ 48 kHz), interval=512 (10.67 ms),
+        // splitComputation=false -> low total pipeline latency (~65-75 ms) with clean bass voice stability.
+        const int block_samples = (sample_rate >= 40000.0f) ? 2048 : 1536;
+        const int interval_samples = block_samples / 4;
+        stretch.configure(channels, block_samples, interval_samples, false);
+    } else {
+        // Studio mode: presetCheaper with splitComputation=false (~100 ms internal @ 48 kHz)
+        // for ultra-smooth large pitch shifts and studio voice sculpting.
+        stretch.presetCheaper(channels, sample_rate, false);
+    }
+
+    // Center vocal formant analysis around human speech fundamental (~180 Hz).
+    stretch.setFormantBase(180.0f / sample_rate);
+}
+
 extern "C" {
 
-VoxlabStretch* voxlab_stretch_create(int channels, float sample_rate, int use_cheaper) {
+VoxlabStretch* voxlab_stretch_create_mode(int channels, float sample_rate, int latency_mode) {
     if (channels <= 0 || sample_rate <= 0.0f) {
         return nullptr;
     }
@@ -20,17 +42,24 @@ VoxlabStretch* voxlab_stretch_create(int channels, float sample_rate, int use_ch
         return nullptr;
     }
 
-    if (use_cheaper != 0) {
-        // splitComputation = false avoids adding an extra 40ms interval to outputLatency
-        // while keeping presetCheaper's lower CPU and smaller block length for live voice.
-        handle->stretch.presetCheaper(channels, sample_rate, false);
-    } else {
-        handle->stretch.presetDefault(channels, sample_rate, false);
-    }
-
-    // Center vocal formant analysis around human speech fundamental (~180 Hz).
-    handle->stretch.setFormantBase(180.0f / sample_rate);
+    apply_latency_mode(handle->stretch, channels, sample_rate, latency_mode);
     return handle;
+}
+
+void voxlab_stretch_configure_mode(
+    VoxlabStretch* handle,
+    int channels,
+    float sample_rate,
+    int latency_mode
+) {
+    if (!handle || channels <= 0 || sample_rate <= 0.0f) {
+        return;
+    }
+    apply_latency_mode(handle->stretch, channels, sample_rate, latency_mode);
+}
+
+VoxlabStretch* voxlab_stretch_create(int channels, float sample_rate, int use_cheaper) {
+    return voxlab_stretch_create_mode(channels, sample_rate, use_cheaper != 0 ? 1 : 0);
 }
 
 void voxlab_stretch_destroy(VoxlabStretch* handle) {
@@ -102,7 +131,6 @@ void voxlab_stretch_process_mono(
     if (!handle || !input || !output || num_samples <= 0) {
         return;
     }
-    // Signalsmith requires distinct input/output buffers and buffer[channel][sample] access.
     const float* in_channels[1] = { input };
     float* out_channels[1] = { output };
     handle->stretch.process(in_channels, num_samples, out_channels, num_samples);

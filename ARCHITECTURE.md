@@ -38,14 +38,17 @@
   - `windows` crate (COM, `IMMDeviceEnumerator`, `IMMDevice`, `IPropertyStore`, `PKEY_Device_FriendlyName`, `PKEY_Device_DeviceDesc`, `PKEY_DeviceInterface_FriendlyName`, `ShellExecuteExW` UAC)
   - `cpal` (WASAPI input capture pour le monitoring RMS/Peak dBFS lock-free côté Rust)
   - `directories` + détection `portable.flag` (`./data/config.json` vs `%APPDATA%\VoxLab\config.json`)
-- **Pipeline DSP temps réel (Jalons 2+)** :
+- **Pipeline DSP temps réel (Jalons 2–3)** :
   - `rtrb` (ring buffers SPSC lock-free entre threads audio)
   - `nnnoiseless` (suppression de bruit RNNoise en Rust)
-  - `signalsmith-stretch` (pitch shifting & formants haute fidélité faible latence)
+  - `signalsmith-stretch` (pitch shifting & formants haute fidélité, modes `Live` 2048/512 ~42,7 ms et `Studio` ~100 ms)
+  - `realfft` / `rustfft` (convolution FFT overlap-add partitionnée 512 samples)
+  - `hound` (enregistreur `.wav` PCM 16-bit 48 kHz mono sur thread dédié)
+  - `zip` + `flate2` + `base64` (packaging `.voxpack` sécurisé & partage `VoxCode` `VOX1:`)
 
 ---
 
-## 3. Architecture des modules (Jalon 2)
+## 3. Architecture des modules (Jalon 3)
 
 ```text
 voxlab/
@@ -53,12 +56,14 @@ voxlab/
 │   ├── ISSUE_TEMPLATE/             # bug_report.yml, feature_request.yml, voice_request.yml
 │   └── workflows/
 │       └── ci-windows.yml          # Build frontend + cargo check + cargo test (MSVC C++17)
+├── docs/
+│   └── VOXPACK_SPEC.md             # Spécification .voxpack v1, VoxCode (VOX1:) & futur catalog.json
 ├── src/                            # Frontend React 19 + TS + Tailwind v4
-│   ├── components/                 # AnimatedBackground, Sidebar, StatusBar, VuMeter, DualVuMeter, WebPreviewBanner
+│   ├── components/                 # AnimatedBackground, DspRackEditor, Sidebar, StatusBar, VuMeter, DualVuMeter, WebPreviewBanner
 │   ├── i18n/                       # Configuration i18next, fr.json, en.json
 │   ├── lib/
 │   │   └── tauriBridge.ts          # Pont IPC strict Tauri v2 + fallback Aperçu Web
-│   ├── pages/                      # StudioPage (J2), VoicesPage, CatalogPage, SettingsPage (J1), FeedbackPage (J1)
+│   ├── pages/                      # StudioPage (J3), VoicesPage (J3), CatalogPage (J4), SettingsPage (J1), FeedbackPage (J1)
 │   ├── stores/                     # useAppStore.ts (Zustand)
 │   └── themes/                     # themes.css & themes.ts (4 thèmes CSS variables)
 └── src-tauri/                      # Backend natif Rust / Tauri v2 + FFI C++17
@@ -68,21 +73,28 @@ voxlab/
     ├── build.rs                    # Compilation C++17 (-O3 / /O2) via cc + tauri-build
     └── src/
         ├── main.rs                 # Point d'entrée + mode utilitaire élevé UAC (--elevated-rename-vbcable)
-        ├── lib.rs                  # Initialisation Tauri, System Tray, commandes IPC Jalon 1 & Jalon 2
-        ├── config/mod.rs           # Détection portable.flag, config.json, profils micro par device_id (`micProfiles`)
+        ├── lib.rs                  # Initialisation Tauri, System Tray, seeding presets & commandes IPC J1–J3
+        ├── config/mod.rs           # Détection portable.flag, config.json, profils micro, favoris/récents, mode latence
+        ├── packs/mod.rs            # Presets locaux + 4 voix intégrées, export/import .voxpack sécurisé, codec VoxCode
         └── audio/
             ├── devices.rs          # Énumération WASAPI (GUID + adaptateur + détection VB-CABLE)
             ├── vbcable.rs          # Statut VB-CABLE, install winget/web, renommage IPropertyStore + UAC
             ├── monitor.rs          # Moniteur d'entrée micro (réutilise le moteur si actif)
-            ├── engine.rs           # Moteur audio temps réel 48 kHz lock-free (rtrb, dual routing, télémétrie)
+            ├── tools.rs            # LoopTester 4 s pré-alloué & WavRecorder lock-free (hound + rtrb)
+            ├── engine.rs           # Moteur audio temps réel 48 kHz lock-free (rtrb, TransitionRack, dual routing, télémétrie)
             └── dsp/
-                ├── mod.rs          # Constantes 48 kHz / 480 samples (10 ms) & mesures dBFS
+                ├── mod.rs          # Constantes 48 kHz / 480 samples (10 ms), LatencyMode & mesures dBFS
                 ├── clean_mic.rs    # Gain lissé -> HPF 80 Hz -> RNNoise (nnnoiseless) -> Noise Gate -> Limiteur -1 dBFS
-                ├── pitch_formant.rs# Wrapper Rust sûr autour de Signalsmith Stretch (lissage + latence réelle)
+                ├── pitch_formant.rs# Wrapper Rust sûr Signalsmith Stretch (modes Live/Studio + lissage + latence réelle)
+                ├── harmonizer.rs   # Harmonizer 1–2 voix parallèles (Signalsmith) pré-alloué
+                ├── convolver.rs    # Convolution FFT overlap-add 48 kHz + 5 IR procédurales + .wav
+                ├── vocal_trigger.rs# Suiveur d'enveloppe + SFX début/fin + grésillement (radio_squelch / den_den_static / .wav)
+                ├── effects.rs      # EQ/Bandpass, Saturation, Bitcrusher, Ring Mod, Vocoder 14 bandes, Reverb, Echo, Modulation, Pitch Quantizer
+                ├── rack.rs         # Rack DSP modulaire 13 nœuds (max 12), Macros & TransitionRack (Crossfade / GlitchBurst 80 ms)
                 └── resampler.rs    # Rééchantillonneur Hermite cubique lock-free (44.1/96 kHz <-> 48 kHz)
 ```
 
-### Flux audio temps réel lock-free (Jalon 2)
+### Flux audio temps réel lock-free (Jalon 3)
 
 ```text
 [Micro physique WASAPI (cpal)]
@@ -93,9 +105,12 @@ voxlab/
       ▼
 [Thread DSP dédié `voxlab-dsp-engine`]
   ├─ 1. Clean Mic : Input Gain -> HPF 80 Hz -> RNNoise -> Noise Gate -> Limiteur -1 dBFS
-  └─ 2. Pitch & Formants : Signalsmith Stretch (ou Bypass HRP avec crossfade 10 ms)
+  ├─ 2. LoopTester 4 s (enregistrement post-CleanMic / lecture en boucle avec mute VB-CABLE optionnel)
+  └─ 3. TransitionRack (jusqu'à 12 nœuds DSP compilés hors-thread, swap 80 ms Crossfade / GlitchBurst,
+        retrait off-thread sur thread télémétrie) ou Bypass HRP sans clic
       ├──► [rtrb::RingBuffer] ──► [Sortie Virtuelle VB-CABLE (Master Volume)]
       ├──► [rtrb::RingBuffer] ──► [Sortie Casque « M'écouter » (Toggle à chaud + Volume)]
+      ├──► [rtrb::RingBuffer] ──► [Thread Enregistreur .wav PCM 16-bit 48 kHz]
       └──► [Atomics -> Thread Télémétrie 30 Hz / 10 Hz] ──► Event `engine-telemetry` & `audio-level`
 ```
 
@@ -121,18 +136,19 @@ voxlab/
 - 4 thèmes CSS variables (`VOXLAB Cyber`, `Obsidian Amber`, `Midnight Neon`, `Minimal Dark`), option **Thème animé** avec auto-pause sur perte de focus/visibilité, **Mode Patate (Zero-Load)**.
 - Multilingue complet **FR / EN** et page **Feedback GitHub** avec diagnostic système anonymisé.
 
-### Jalon 2 (Actuel) — Pipeline Audio Lock-Free 48 kHz
+### Jalon 2 (Terminé) — Pipeline Audio Lock-Free 48 kHz
 - Intégration C++17 vendorée de **Signalsmith Stretch** (`presetCheaper`, `splitComputation = false`, `setFormantBase(180/48000)`, lissage des paramètres, `latency_samples()`).
 - Chaîne **Clean Mic** sans allocation (480 samples / 10 ms) : Input Gain par profil micro (`micProfiles`), HPF Biquad 80 Hz, RNNoise (`nnnoiseless`), Noise Gate avec hystérésis et voyant d'ouverture, Compresseur / Limiteur `-1.0 dBFS`.
 - Moteur audio temps réel lock-free (`rtrb` + `crossbeam-channel` + atomiques) avec rééchantillonnage automatique (44.1 / 96 kHz ↔ 48 kHz), garde-fou contre le drift horloge, Bypass HRP sans clic et routage double (VB-CABLE + retour casque à chaud).
 - Studio **Custom Pitch & Formants**, bandeau **Santé Audio** (latence réelle en ms, CPU Audio %, xruns) et double vu-mètre Canvas IN / OUT.
 
-### Jalon 3 — Rack DSP Modulaire & Voice Lab
-- Rack DSP modulaire chaînable : Harmonizer, Vocoder, Ring Mod, Bitcrusher, Convolver IR, EQ / Radio / Escargophone, Reverb, Echo, Pitch Quantizer, transitions fluides ou glitch.
-- **Voice Lab** avec boucle d'enregistrement locale 4 s pour ajuster sa voix sans retour gênant.
-- Macro-curseurs avec bascule **Simple / Expert**.
-- Enregistreur audio intégré (`.wav` / `.ogg`).
-- Export de packs `.voxpack` et partage rapide via `VoxCode`.
+### Jalon 3 (Actuel) — Rack DSP Modulaire, Voice Lab, `.voxpack` & `VoxCode`
+- Spécification complète [`docs/VOXPACK_SPEC.md`](docs/VOXPACK_SPEC.md) (`.voxpack` ZIP sécurisé, `VoxCode` `VOX1:`, futur `catalog.json`).
+- Modes de latence Signalsmith commutables à chaud : **`Live`** (2048/512, ~42,7 ms interne, ~63–75 ms pipeline total) et **`Studio`** (~100 ms interne, qualité maximale).
+- Rack DSP modulaire pré-alloué (13 types de nœuds, jusqu'à 12 en série, zéro allocation temps réel) : `pitch_formant`, `harmonizer`, `eq_bandpass`, `saturation`, `bitcrusher`, `ring_mod`, `vocoder`, `convolver` (FFT + 5 IR procédurales + `.wav`), `reverb`, `echo`, `modulation`, `pitch_quantizer`, `vocal_trigger`.
+- Transitions 80 ms sans clic (`crossfade` / `glitch_burst`) avec désallocation hors thread audio + système de **Macros** (1 à 3 macro-curseurs multi-cibles) et bascule **Simple / Expert**.
+- **Voice Lab** : boucle d'enregistrement locale 4 s (`LoopTester`) avec garde mute VB-CABLE + enregistreur rapide `.wav` lock-free (`hound`).
+- Gestionnaire de presets locaux + 4 voix intégrées (`original`, `escargophone`, `demon-boss`, `cyborg-pacifista`), page **Mes Voix** (recherche, filtres, Favoris, Récents), export/import `.voxpack` (anti-Zip-Slip, max 10 Mo, max 12 nœuds) et partage `VoxCode` avec prévisualisation.
 
 ### Jalon 4 — Catalogue GitHub à la demande
 - Intégration du dépôt `voxlab-catalog` avec téléchargement à la demande.

@@ -1,7 +1,8 @@
 pub mod audio;
 pub mod config;
+pub mod packs;
 
-use audio::engine::AudioEngineState;
+use audio::engine::{check_preset_assets_dir, AudioEngineState};
 use audio::monitor::AudioMonitorState;
 use config::ConfigState;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -57,7 +58,21 @@ fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
 pub fn run() {
     let config_state = ConfigState::load_or_init();
     let initial_lang = config_state.language();
-    let engine_state = AudioEngineState::from_config_state(&config_state);
+    let presets_dir = config_state.presets_dir();
+    let _ = packs::ensure_builtin_presets(&presets_dir);
+
+    let active_preset_id = config_state
+        .snapshot()
+        .map(|c| c.active_preset_id)
+        .unwrap_or_else(|_| "original".to_string());
+
+    let initial_preset = packs::load_preset_by_id(&presets_dir, &active_preset_id)
+        .or_else(|_| packs::load_preset_by_id(&presets_dir, "original"))
+        .unwrap_or_else(|_| packs::builtin_presets().remove(0));
+    let initial_assets = check_preset_assets_dir(&presets_dir, &initial_preset.id);
+
+    let engine_state =
+        AudioEngineState::from_config_state(&config_state, &initial_preset, initial_assets);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -113,8 +128,6 @@ pub fn run() {
                     .unwrap_or(false);
 
                 if should_minimize {
-                    // Keep the real-time voice engine running while minimized in the System Tray;
-                    // only stop any idle SettingsPage input monitor.
                     api.prevent_close();
                     if let Some(monitor) = app.try_state::<AudioMonitorState>() {
                         monitor.stop(None);
@@ -149,6 +162,24 @@ pub fn run() {
             audio::engine::get_engine_state,
             audio::engine::get_mic_profile,
             audio::engine::save_mic_profile,
+            audio::engine::start_loop_record,
+            audio::engine::stop_loop_record,
+            audio::engine::set_loop_playback,
+            audio::engine::clear_loop,
+            audio::engine::start_wav_recording,
+            audio::engine::stop_wav_recording,
+            packs::list_presets,
+            packs::activate_preset,
+            packs::save_preset,
+            packs::duplicate_preset,
+            packs::delete_preset,
+            packs::set_macro_value,
+            packs::set_dsp_chain,
+            packs::export_voxpack,
+            packs::import_voxpack,
+            packs::encode_voxcode,
+            packs::decode_voxcode,
+            packs::set_latency_mode,
             open_external_url,
         ])
         .run(tauri::generate_context!())
