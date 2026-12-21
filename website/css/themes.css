@@ -1,0 +1,200 @@
+/* ==========================================================================
+   VOXLAB Website — 5-Theme System (CSS Custom Properties)
+   Default theme: obsidian-gold
+   ========================================================================== */
+
+:root,
+[data-theme='obsidian-gold'] {
+  color-scheme: dark;
+
+  --bg-page: #0B0D12;
+  --bg-surface: #11141B;
+  --bg-surface-glass: rgba(17, 20, 27, 0.72);
+  --bg-surface-strong: rgba(17, 20, 27, 0.90);
+  --bg-elevated: #171B24;
+  --bg-input: #0D1017;
+
+  --text-primary: #F2EDE7;
+  --text-secondary: #8A857E;
+  --text-muted: #5F5B55;
+
+  --accent-primary: #D8B88C;
+  --accent-secondary: #F4E4CB;
+  --accent-deep: #A6865A;
+  --accent-rgb: 216, 184, 140;
+  --accent-2-rgb: 244, 228, 203;
+  --accent-contrast: #0B0D12;
+
+  --accent-soft: rgba(216, 184, 140, 0.11);
+  --accent-soft-hover: rgba(216, 184, 140, 0.18);
+  --border-subtle: rgba(242, 237, 231, 0.08);
+  --border-medium: rgba(216, 184, 140, 0.19);
+  --border-strong: rgba(216, 184, 140, 0.36);
+
+  --logo-stop-1: #BA9769;
+  --logo-stop-2: #F4E4CB;
+  --logo-stop-3: #D8B88C;
+
+  --status-live: #4ADE80;
+  --status-warn: #EAB308;
+  --shadow-panel: 0 24px 64px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(244, 228, 203, 0.07);
+  --shadow-button: 0 10px 30px rgba(216, 184, 140, 0.18);
+  --nav-bg: rgba(11, 13, 18, 0.74);
+  --theme-color: #0B0D12;
+}
+
+[data-theme='voxlab-cyber'] {
+  color-scheme: dark;
+
+  --bg-page: #0B0E17;
+  --bg-surface: #121726;
+  --bg-surface-glass: rgba(18, 23, 38, 0.74);
+  --bg-surface-strong: rgba(18, 23, 38, 0.92);
+  --bg-elevated: #171E32;
+  --bg-input: #0E1320;
+
+  --text-primary: #F1F5F9;
+  --text-secondary: #A8B3CF;
+  --text-muted: #6F7C9C;
+
+  --accent-primary: #8B5CF6;
+  --accent-secondary: #C4B5FD;
+  --accent-deep: #6D28D9;
+  --accent-rgb: 139, 92, 246;
+  --accent-2-rgb: 196, 181, 253;
+  --accent-contrast: #FFFFFF;
+
+  --accent-soft: rgba(139, 92, 246, 0.14);
+  --accent-soft-hover: rgba(139, 92, 246, 0.22);
+  --border-subtle: rgba(148, 163, 184, 0.11);
+  --border-medium: rgba(139, 92, 246, 0.25);
+  --border-strong: rgba(196, 181, 253, 0.42);
+
+  --logo-stop-1: #7C3AED;
+  --logo-stop-2: #DDD6FE;
+  --logo-stop-3: #8B5CF6;
+
+  --status-live: #22C55E;
+  --status-warn: #F59E0B;
+  --shadow-panel: 0 24px 64px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(196, 181, 253, 0.08);
+  --shadow-button: 0 10px 30px rgba(139, 92, 246, 0.26);
+  --nav-bg: rgba(11, 14, 23, 0.76);
+  --theme-color: #0B0E17;
+}
+
+[data-theme='obsidian-amber'] {
+  color-scheme: dark;
+
+  --bg-page: #0A0A0C;
+  --bg-surface: #131317;
+  --bg-surface-glass: rgba(19, 19, 23, 0.76);
+  --bg-surface-strong: rgba(19, 19, 23, 0.92);
+  --bg-elevated: #1A191F;
+  --bg-input: #0D0D10;
+
+  --text-primary: #F7F3EC;
+  --text-secondary: #B8AFA3;
+  --text-muted: #7C746A;
+
+  --accent-primary: #F59E0B;
+  --accent-secondary: #FCD34D;
+  --accent-deep: #D97706;
+  --accent-rgb: 245, 158, 11;
+  --accent-2-rgb: 252, 211, 77;
+  --accent-contrast: #0A0A0C;
+
+  --accent-soft: rgba(245, 158, 11, 0.13);
+  --accent-soft-hover: rgba(245, 158, 11, 0.21);
+  --border-subtle: rgba(217, 180, 130, 0.10);
+  --border-medium: rgba(245, 158, 11, 0.24);
+  --border-strong: rgba(245, 158, 11, 0.42);
+
+  --logo-stop-1: #D97706;
+  --logo-stop-2: #FDE68A;
+  --logo-stop-3: #F59E0B;
+
+  --status-live: #22C55E;
+  --status-warn: #F59E0B;
+  --shadow-panel: 0 24px 64px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(252, 211, 77, 0.07);
+  --shadow-button: 0 10px 30px rgba(245, 158, 11, 0.22);
+  --nav-bg: rgba(10, 10, 12, 0.78);
+  --theme-color: #0A0A0C;
+}
+
+[data-theme='midnight-neon'] {
+  color-scheme: dark;
+
+  --bg-page: #070B14;
+  --bg-surface: #0E1526;
+  --bg-surface-glass: rgba(14, 21, 38, 0.74);
+  --bg-surface-strong: rgba(14, 21, 38, 0.92);
+  --bg-elevated: #141D34;
+  --bg-input: #0A101F;
+
+  --text-primary: #F0F9FF;
+  --text-secondary: #9CB4CF;
+  --text-muted: #647B99;
+
+  --accent-primary: #06B6D4;
+  --accent-secondary: #EC4899;
+  --accent-deep: #0891B2;
+  --accent-rgb: 6, 182, 212;
+  --accent-2-rgb: 236, 72, 153;
+  --accent-contrast: #070B14;
+
+  --accent-soft: rgba(6, 182, 212, 0.14);
+  --accent-soft-hover: rgba(6, 182, 212, 0.22);
+  --border-subtle: rgba(125, 211, 252, 0.11);
+  --border-medium: rgba(6, 182, 212, 0.26);
+  --border-strong: rgba(6, 182, 212, 0.44);
+
+  --logo-stop-1: #06B6D4;
+  --logo-stop-2: #A5F3FC;
+  --logo-stop-3: #EC4899;
+
+  --status-live: #22C55E;
+  --status-warn: #F59E0B;
+  --shadow-panel: 0 24px 64px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(165, 243, 252, 0.08);
+  --shadow-button: 0 10px 30px rgba(6, 182, 212, 0.24);
+  --nav-bg: rgba(7, 11, 20, 0.78);
+  --theme-color: #070B14;
+}
+
+[data-theme='minimal-dark'] {
+  color-scheme: dark;
+
+  --bg-page: #111214;
+  --bg-surface: #191B1F;
+  --bg-surface-glass: rgba(25, 27, 31, 0.76);
+  --bg-surface-strong: rgba(25, 27, 31, 0.94);
+  --bg-elevated: #212429;
+  --bg-input: #131518;
+
+  --text-primary: #FAFAFA;
+  --text-secondary: #A1A1AA;
+  --text-muted: #71717A;
+
+  --accent-primary: #F4F4F5;
+  --accent-secondary: #D4D4D8;
+  --accent-deep: #A1A1AA;
+  --accent-rgb: 244, 244, 245;
+  --accent-2-rgb: 161, 161, 170;
+  --accent-contrast: #111214;
+
+  --accent-soft: rgba(244, 244, 245, 0.10);
+  --accent-soft-hover: rgba(244, 244, 245, 0.16);
+  --border-subtle: rgba(244, 244, 245, 0.09);
+  --border-medium: rgba(244, 244, 245, 0.20);
+  --border-strong: rgba(244, 244, 245, 0.34);
+
+  --logo-stop-1: #A1A1AA;
+  --logo-stop-2: #FFFFFF;
+  --logo-stop-3: #D4D4D8;
+
+  --status-live: #4ADE80;
+  --status-warn: #FBBF24;
+  --shadow-panel: 0 24px 64px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-button: 0 10px 30px rgba(255, 255, 255, 0.10);
+  --nav-bg: rgba(17, 18, 20, 0.78);
+  --theme-color: #111214;
+}
