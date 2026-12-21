@@ -7,47 +7,75 @@ import {
   DEFAULT_ENGINE_PARAMS,
   IDLE_ENGINE_TELEMETRY,
   activatePreset as bridgeActivatePreset,
+  activateScene as bridgeActivateScene,
+  addSoundboardPage as bridgeAddSoundboardPage,
+  checkForUpdates as bridgeCheckForUpdates,
+  checkLoopbackGuard as bridgeCheckLoopbackGuard,
   clearCache as bridgeClearCache,
   clearLoop as bridgeClearLoop,
   decodeVoxcode as bridgeDecodeVoxcode,
   deletePreset as bridgeDeletePreset,
+  deleteScene as bridgeDeleteScene,
+  deleteSoundboardPad as bridgeDeleteSoundboardPad,
+  deleteSoundboardPage as bridgeDeleteSoundboardPage,
   duplicatePreset as bridgeDuplicatePreset,
   encodeVoxcode as bridgeEncodeVoxcode,
+  exportFullBackup as bridgeExportFullBackup,
   exportVoxpack as bridgeExportVoxpack,
   fetchCatalog as bridgeFetchCatalog,
   getAppInfo,
   getConfig,
   getEngineState,
+  getHotkeysStatus as bridgeGetHotkeysStatus,
   getMicProfile,
+  getSoundboardState as bridgeGetSoundboardState,
   getStorageStats as bridgeGetStorageStats,
   getVbCableStatus,
+  importFullBackup as bridgeImportFullBackup,
+  importSoundboardAudio as bridgeImportSoundboardAudio,
   importVoxpack as bridgeImportVoxpack,
   installCatalogPack as bridgeInstallCatalogPack,
+  installUpdate as bridgeInstallUpdate,
   installVbCable as bridgeInstallVbCable,
   isTauriRuntime,
   listAudioDevices,
   listPresets as bridgeListPresets,
+  playSoundboardPad as bridgePlaySoundboardPad,
   removeCatalogPack as bridgeRemoveCatalogPack,
   renameVbCableToVoxlab as bridgeRenameVbCable,
   restoreVbCableNames as bridgeRestoreVbCable,
   saveConfig,
+  saveHotkeysConfig as bridgeSaveHotkeysConfig,
   saveMicProfile as bridgeSaveMicProfile,
   savePreset as bridgeSavePreset,
+  saveScene as bridgeSaveScene,
   setBypassHrp as bridgeSetBypassHrp,
   setDspChain as bridgeSetDspChain,
   setEngineParams as bridgeSetEngineParams,
+  setHoldVoiceActive as bridgeSetHoldVoiceActive,
   setLatencyMode as bridgeSetLatencyMode,
   setLoopPlayback as bridgeSetLoopPlayback,
   setMacroValue as bridgeSetMacroValue,
+  setMicMuted as bridgeSetMicMuted,
   setMonitorEnabled as bridgeSetMonitorEnabled,
+  setVoiceMode as bridgeSetVoiceMode,
+  showMainStudioWindow as bridgeShowMainStudioWindow,
   startEngine as bridgeStartEngine,
   startLoopRecord as bridgeStartLoopRecord,
   startWavRecording as bridgeStartWavRecording,
+  stopAllSoundboard as bridgeStopAllSoundboard,
   stopEngine as bridgeStopEngine,
   stopLoopRecord as bridgeStopLoopRecord,
+  stopSoundboardPad as bridgeStopSoundboardPad,
   stopWavRecording as bridgeStopWavRecording,
   subscribeCatalogProgress,
   subscribeEngineTelemetry,
+  subscribeStateSync,
+  subscribeTrayMode,
+  toggleCompactWindow as bridgeToggleCompactWindow,
+  triggerPanicHrp as bridgeTriggerPanicHrp,
+  updateSoundboardPad as bridgeUpdateSoundboardPad,
+  updateSoundboardSettings as bridgeUpdateSoundboardSettings,
   type AppConfig,
   type AppInfo,
   type AudioDeviceInfo,
@@ -58,15 +86,24 @@ import {
   type EngineStateSnapshot,
   type EngineTelemetry,
   type ExportVoxpackResult,
+  type HotkeyConfig,
+  type HotkeySyncStatus,
   type LatencyMode,
+  type LoopbackCheckResult,
   type MicProfile,
+  type SceneDefinition,
+  type SoundboardPad,
+  type SoundboardSettings,
+  type SoundboardSnapshot,
   type StorageStats,
   type TransitionMode,
+  type UpdateCheckResult,
   type VbCableStatus,
+  type VoiceActivationMode,
   type VoicePreset,
 } from '../lib/tauriBridge';
 
-export type NavPage = 'voices' | 'studio' | 'catalog' | 'settings' | 'feedback';
+export type NavPage = 'voices' | 'studio' | 'soundboard' | 'catalog' | 'settings' | 'feedback';
 
 export interface FeedbackNotice {
   tone: 'success' | 'error' | 'info';
@@ -75,6 +112,8 @@ export interface FeedbackNotice {
 
 let telemetrySubscribed = false;
 let catalogProgressSubscribed = false;
+let stateSyncSubscribed = false;
+let trayModeSubscribed = false;
 
 interface AppStoreState {
   initialized: boolean;
@@ -82,11 +121,13 @@ interface AppStoreState {
   activePage: NavPage;
   sidebarCollapsed: boolean;
   isWindowActive: boolean;
+  traySleeping: boolean;
 
   config: AppConfig;
   appInfo: AppInfo | null;
   devices: AudioDeviceInfo[];
   vbCableStatus: VbCableStatus | null;
+  loopbackCheck: LoopbackCheckResult | null;
 
   // Milestone 2 & 3 Audio Engine + Voice Lab + Presets
   presets: VoicePreset[];
@@ -108,6 +149,18 @@ interface AppStoreState {
   removingPackId: string | null;
   storageNotice: FeedbackNotice | null;
 
+  // Milestone 5 Soundboard, Hotkeys, Backup & Updater
+  soundboard: SoundboardSnapshot | null;
+  soundboardNotice: FeedbackNotice | null;
+  isImportingSound: boolean;
+  hotkeysStatus: HotkeySyncStatus | null;
+  isSavingHotkeys: boolean;
+  isBackupBusy: boolean;
+  backupNotice: FeedbackNotice | null;
+  updateResult: UpdateCheckResult | null;
+  isCheckingUpdates: boolean;
+  isInstallingUpdate: boolean;
+
   isRefreshingAudio: boolean;
   isBusyVbCable: boolean;
   vbCableNotice: FeedbackNotice | null;
@@ -122,10 +175,13 @@ interface AppStoreState {
   setStudioNotice: (notice: FeedbackNotice | null) => void;
   clearCatalogNotice: () => void;
   clearStorageNotice: () => void;
+  clearSoundboardNotice: () => void;
+  clearBackupNotice: () => void;
 
   initialize: () => Promise<void>;
   updateConfig: (patch: Partial<AppConfig>) => Promise<void>;
   refreshAudioDevices: () => Promise<void>;
+  refreshLoopbackCheck: () => Promise<void>;
   installVbCable: (method: 'winget' | 'website') => Promise<void>;
   renameVbCableToVoxlab: () => Promise<void>;
   restoreVbCableNames: () => Promise<void>;
@@ -135,6 +191,10 @@ interface AppStoreState {
   setBypassHrp: (bypass: boolean) => Promise<void>;
   setMonitorEnabled: (enabled: boolean, volume?: number) => Promise<void>;
   setLatencyMode: (mode: LatencyMode) => Promise<void>;
+  setVoiceMode: (mode: VoiceActivationMode, holdClickSfx?: boolean) => Promise<void>;
+  setHoldVoiceActive: (active: boolean) => Promise<void>;
+  setMicMuted: (muted: boolean) => Promise<void>;
+  triggerPanicHrp: () => Promise<void>;
   updateEngineParams: (patch: Partial<EngineParams>) => Promise<void>;
   updateMicProfile: (patch: Partial<MicProfile>) => Promise<void>;
   resetPitchFormants: () => Promise<void>;
@@ -168,6 +228,29 @@ interface AppStoreState {
   removeCatalogPack: (voiceId: string, displayName?: string) => Promise<void>;
   refreshStorageStats: () => Promise<void>;
   clearCache: () => Promise<void>;
+
+  // Milestone 5 Soundboard, Scenes, Hotkeys, Backup, Updater & Compact Window
+  refreshSoundboard: () => Promise<void>;
+  updateSoundboardSettings: (patch: Partial<SoundboardSettings>) => Promise<void>;
+  playSoundboardPad: (padId: string, previewOnly?: boolean) => Promise<void>;
+  stopSoundboardPad: (padId: string) => Promise<void>;
+  stopAllSoundboard: () => Promise<void>;
+  importSoundboardAudio: (fileName: string, bytes: number[], page?: string) => Promise<void>;
+  updateSoundboardPad: (pad: SoundboardPad) => Promise<void>;
+  deleteSoundboardPad: (padId: string) => Promise<void>;
+  addSoundboardPage: (name: string) => Promise<void>;
+  deleteSoundboardPage: (name: string) => Promise<void>;
+  saveScene: (scene: SceneDefinition) => Promise<void>;
+  deleteScene: (sceneId: string) => Promise<void>;
+  activateScene: (sceneId: string) => Promise<void>;
+  refreshHotkeysStatus: () => Promise<void>;
+  saveHotkeysConfig: (hotkeys: HotkeyConfig) => Promise<void>;
+  exportFullBackup: () => Promise<void>;
+  importFullBackup: (bytes: number[]) => Promise<void>;
+  checkForUpdates: () => Promise<void>;
+  installUpdate: () => Promise<void>;
+  toggleCompactWindow: () => Promise<void>;
+  showMainStudioWindow: () => Promise<void>;
 }
 
 function syncAdaptiveFavicon(themeId: string): void {
@@ -229,11 +312,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   sidebarCollapsed: false,
   isWindowActive:
     typeof document !== 'undefined' ? !document.hidden && document.hasFocus() : true,
+  traySleeping: false,
 
   config: { ...DEFAULT_CONFIG },
   appInfo: null,
   devices: [],
   vbCableStatus: null,
+  loopbackCheck: null,
 
   presets: [],
   engineState: null,
@@ -253,6 +338,17 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   removingPackId: null,
   storageNotice: null,
 
+  soundboard: null,
+  soundboardNotice: null,
+  isImportingSound: false,
+  hotkeysStatus: null,
+  isSavingHotkeys: false,
+  isBackupBusy: false,
+  backupNotice: null,
+  updateResult: null,
+  isCheckingUpdates: false,
+  isInstallingUpdate: false,
+
   isRefreshingAudio: false,
   isBusyVbCable: false,
   vbCableNotice: null,
@@ -267,6 +363,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   setStudioNotice: (notice) => set({ studioNotice: notice }),
   clearCatalogNotice: () => set({ catalogNotice: null }),
   clearStorageNotice: () => set({ storageNotice: null }),
+  clearSoundboardNotice: () => set({ soundboardNotice: null }),
+  clearBackupNotice: () => set({ backupNotice: null }),
 
   initialize: async () => {
     if (get().initialized) return;
@@ -276,12 +374,18 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       void subscribeEngineTelemetry((telemetry) => {
         set((state) => ({
           engineTelemetry: telemetry,
+          traySleeping: telemetry.traySleeping,
           engineState: state.engineState
             ? {
                 ...state.engineState,
                 isRunning: telemetry.isRunning,
                 bypassHrp: telemetry.bypassHrp,
                 latencyMode: telemetry.latencyMode,
+                voiceMode: telemetry.voiceMode,
+                holdVoiceActive: telemetry.holdVoiceActive,
+                micMuted: telemetry.micMuted,
+                activeSoundboardSlots: telemetry.activeSoundboardSlots,
+                traySleeping: telemetry.traySleeping,
                 isRecordingWav: telemetry.isRecordingWav,
                 telemetry,
               }
@@ -305,13 +409,55 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       });
     }
 
+    if (!trayModeSubscribed) {
+      trayModeSubscribed = true;
+      void subscribeTrayMode((sleeping) => {
+        set({ traySleeping: sleeping });
+      });
+    }
+
+    if (!stateSyncSubscribed) {
+      stateSyncSubscribed = true;
+      void subscribeStateSync(() => {
+        void (async () => {
+          try {
+            const [cfg, snap, presets, soundboard, hk] = await Promise.all([
+              getConfig(),
+              getEngineState(),
+              bridgeListPresets(),
+              bridgeGetSoundboardState(),
+              bridgeGetHotkeysStatus(),
+            ]);
+            applyThemeAndPerformanceToDom(cfg);
+            if (cfg.language !== i18n.language) {
+              await i18n.changeLanguage(cfg.language);
+            }
+            set({
+              config: cfg,
+              engineState: snap,
+              engineParams: snap.params,
+              engineTelemetry: snap.telemetry,
+              presets,
+              soundboard,
+              hotkeysStatus: hk,
+            });
+          } catch {
+            // Ignore transient sync error
+          }
+        })();
+      });
+    }
+
     try {
-      const [loadedConfig, appInfo, engineSnapshot, presets] = await Promise.all([
-        getConfig(),
-        getAppInfo(),
-        getEngineState(),
-        bridgeListPresets(),
-      ]);
+      const [loadedConfig, appInfo, engineSnapshot, presets, soundboard, hotkeysStatus] =
+        await Promise.all([
+          getConfig(),
+          getAppInfo(),
+          getEngineState(),
+          bridgeListPresets(),
+          bridgeGetSoundboardState(),
+          bridgeGetHotkeysStatus(),
+        ]);
       applyThemeAndPerformanceToDom(loadedConfig);
       await i18n.changeLanguage(loadedConfig.language);
 
@@ -319,6 +465,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         config: loadedConfig,
         appInfo,
         presets,
+        soundboard,
+        hotkeysStatus,
         engineState: engineSnapshot,
         engineParams: engineSnapshot.params,
         engineTelemetry: engineSnapshot.telemetry,
@@ -327,6 +475,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       });
 
       await get().refreshAudioDevices();
+
+      if (loadedConfig.autoCheckUpdates) {
+        void get().checkForUpdates();
+      }
     } catch (err) {
       applyThemeAndPerformanceToDom(DEFAULT_CONFIG);
       set({
@@ -362,6 +514,14 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         const merged: EngineParams = { ...get().engineParams, ...micProfile };
         set({ engineParams: merged });
         await bridgeSetEngineParams(merged);
+      }
+
+      if (
+        patch.inputDeviceId !== undefined ||
+        patch.virtualOutputDeviceId !== undefined ||
+        patch.monitorDeviceId !== undefined
+      ) {
+        await get().refreshLoopbackCheck();
       }
     } catch (err) {
       set({ configError: formatErrorMessage(err) });
@@ -418,12 +578,23 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       set({ devices, vbCableStatus, isRefreshingAudio: false });
       if (Object.keys(patch).length > 0) {
         await get().updateConfig(patch);
+      } else {
+        await get().refreshLoopbackCheck();
       }
     } catch (err) {
       set({
         isRefreshingAudio: false,
         vbCableNotice: { tone: 'error', message: formatErrorMessage(err) },
       });
+    }
+  },
+
+  refreshLoopbackCheck: async () => {
+    try {
+      const result = await bridgeCheckLoopbackGuard();
+      set({ loopbackCheck: result });
+    } catch {
+      // Non-fatal
     }
   },
 
@@ -1047,6 +1218,377 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         isClearingCache: false,
         storageNotice: { tone: 'error', message: formatErrorMessage(err) },
       });
+    }
+  },
+
+  // --- Milestone 5: RP Controls (Hold-to-Voice, Mic Mute, Panic/HRP) ---
+
+  setVoiceMode: async (mode, holdClickSfx) => {
+    try {
+      const snapshot = await bridgeSetVoiceMode(mode, holdClickSfx);
+      const cfg = await getConfig();
+      set({
+        config: cfg,
+        engineState: snapshot,
+        engineTelemetry: snapshot.telemetry,
+      });
+    } catch (err) {
+      set({ engineError: formatErrorMessage(err) });
+    }
+  },
+
+  setHoldVoiceActive: async (active) => {
+    set((state) => ({
+      engineState: state.engineState ? { ...state.engineState, holdVoiceActive: active } : null,
+      engineTelemetry: { ...state.engineTelemetry, holdVoiceActive: active },
+    }));
+    try {
+      await bridgeSetHoldVoiceActive(active);
+    } catch (err) {
+      set({ engineError: formatErrorMessage(err) });
+    }
+  },
+
+  setMicMuted: async (muted) => {
+    set((state) => ({
+      engineState: state.engineState ? { ...state.engineState, micMuted: muted } : null,
+      engineTelemetry: { ...state.engineTelemetry, micMuted: muted },
+    }));
+    try {
+      await bridgeSetMicMuted(muted);
+    } catch (err) {
+      set({ engineError: formatErrorMessage(err) });
+    }
+  },
+
+  triggerPanicHrp: async () => {
+    try {
+      const snapshot = await bridgeTriggerPanicHrp();
+      set({
+        engineState: snapshot,
+        engineTelemetry: snapshot.telemetry,
+      });
+    } catch (err) {
+      set({ engineError: formatErrorMessage(err) });
+    }
+  },
+
+  // --- Milestone 5: Native Rust Soundboard ---
+
+  refreshSoundboard: async () => {
+    try {
+      const sb = await bridgeGetSoundboardState();
+      set({ soundboard: sb });
+    } catch (err) {
+      set({ soundboardNotice: { tone: 'error', message: formatErrorMessage(err) } });
+    }
+  },
+
+  updateSoundboardSettings: async (patch) => {
+    const current = get().soundboard;
+    if (!current) return;
+    const nextSettings: SoundboardSettings = { ...current.settings, ...patch };
+    set({ soundboard: { ...current, settings: nextSettings } });
+    try {
+      const persisted = await bridgeUpdateSoundboardSettings(nextSettings);
+      set({ soundboard: persisted });
+    } catch (err) {
+      set({ soundboardNotice: { tone: 'error', message: formatErrorMessage(err) } });
+    }
+  },
+
+  playSoundboardPad: async (padId, previewOnly = false) => {
+    try {
+      await bridgePlaySoundboardPad(padId, previewOnly);
+      if (previewOnly) {
+        set({
+          soundboardNotice: {
+            tone: 'info',
+            message: i18n.t('soundboard.notices.previewOnlyToast'),
+          },
+        });
+      }
+    } catch (err) {
+      set({ soundboardNotice: { tone: 'error', message: formatErrorMessage(err) } });
+    }
+  },
+
+  stopSoundboardPad: async (padId) => {
+    try {
+      await bridgeStopSoundboardPad(padId);
+    } catch (err) {
+      set({ soundboardNotice: { tone: 'error', message: formatErrorMessage(err) } });
+    }
+  },
+
+  stopAllSoundboard: async () => {
+    try {
+      await bridgeStopAllSoundboard();
+      set({
+        soundboardNotice: {
+          tone: 'info',
+          message: i18n.t('soundboard.notices.stoppedAll'),
+        },
+      });
+    } catch (err) {
+      set({ soundboardNotice: { tone: 'error', message: formatErrorMessage(err) } });
+    }
+  },
+
+  importSoundboardAudio: async (fileName, bytes, page) => {
+    set({ isImportingSound: true, soundboardNotice: null });
+    try {
+      const snap = await bridgeImportSoundboardAudio(fileName, bytes, page);
+      set({
+        soundboard: snap,
+        isImportingSound: false,
+        soundboardNotice: {
+          tone: 'success',
+          message: i18n.t('soundboard.notices.imported', { name: fileName }),
+        },
+      });
+    } catch (err) {
+      set({
+        isImportingSound: false,
+        soundboardNotice: { tone: 'error', message: formatErrorMessage(err) },
+      });
+    }
+  },
+
+  updateSoundboardPad: async (pad) => {
+    try {
+      const snap = await bridgeUpdateSoundboardPad(pad);
+      const hk = await bridgeGetHotkeysStatus();
+      set({ soundboard: snap, hotkeysStatus: hk });
+    } catch (err) {
+      set({ soundboardNotice: { tone: 'error', message: formatErrorMessage(err) } });
+    }
+  },
+
+  deleteSoundboardPad: async (padId) => {
+    try {
+      const snap = await bridgeDeleteSoundboardPad(padId);
+      const hk = await bridgeGetHotkeysStatus();
+      set({ soundboard: snap, hotkeysStatus: hk });
+    } catch (err) {
+      set({ soundboardNotice: { tone: 'error', message: formatErrorMessage(err) } });
+    }
+  },
+
+  addSoundboardPage: async (name) => {
+    try {
+      const snap = await bridgeAddSoundboardPage(name);
+      set({ soundboard: snap });
+    } catch (err) {
+      set({ soundboardNotice: { tone: 'error', message: formatErrorMessage(err) } });
+    }
+  },
+
+  deleteSoundboardPage: async (name) => {
+    try {
+      const snap = await bridgeDeleteSoundboardPage(name);
+      set({ soundboard: snap });
+    } catch (err) {
+      set({ soundboardNotice: { tone: 'error', message: formatErrorMessage(err) } });
+    }
+  },
+
+  // --- Milestone 5: Quick RP Scenes ---
+
+  saveScene: async (scene) => {
+    try {
+      const scenes = await bridgeSaveScene(scene);
+      const hk = await bridgeGetHotkeysStatus();
+      set((state) => ({
+        config: { ...state.config, scenes },
+        hotkeysStatus: hk,
+      }));
+    } catch (err) {
+      set({ engineError: formatErrorMessage(err) });
+    }
+  },
+
+  deleteScene: async (sceneId) => {
+    try {
+      const scenes = await bridgeDeleteScene(sceneId);
+      const hk = await bridgeGetHotkeysStatus();
+      set((state) => ({
+        config: {
+          ...state.config,
+          scenes,
+          activeSceneId: state.config.activeSceneId === sceneId ? null : state.config.activeSceneId,
+        },
+        hotkeysStatus: hk,
+      }));
+    } catch (err) {
+      set({ engineError: formatErrorMessage(err) });
+    }
+  },
+
+  activateScene: async (sceneId) => {
+    try {
+      const snapshot = await bridgeActivateScene(sceneId);
+      const [cfg, sb] = await Promise.all([getConfig(), bridgeGetSoundboardState()]);
+      set({
+        config: cfg,
+        soundboard: sb,
+        engineState: snapshot,
+        engineParams: snapshot.params,
+        engineTelemetry: snapshot.telemetry,
+      });
+    } catch (err) {
+      set({ engineError: formatErrorMessage(err) });
+    }
+  },
+
+  // --- Milestone 5: Global Hotkeys ---
+
+  refreshHotkeysStatus: async () => {
+    try {
+      const status = await bridgeGetHotkeysStatus();
+      set({ hotkeysStatus: status });
+    } catch {
+      // Non-fatal
+    }
+  },
+
+  saveHotkeysConfig: async (hotkeys) => {
+    set({ isSavingHotkeys: true });
+    try {
+      const status = await bridgeSaveHotkeysConfig(hotkeys);
+      const cfg = await getConfig();
+      set({
+        config: cfg,
+        hotkeysStatus: status,
+        isSavingHotkeys: false,
+      });
+    } catch (err) {
+      set({
+        isSavingHotkeys: false,
+        configError: formatErrorMessage(err),
+      });
+    }
+  },
+
+  // --- Milestone 5: Full Backup (.zip) ---
+
+  exportFullBackup: async () => {
+    set({ isBackupBusy: true, backupNotice: null });
+    try {
+      const res = await bridgeExportFullBackup();
+      set({
+        isBackupBusy: false,
+        backupNotice: {
+          tone: 'success',
+          message: i18n.t('backup.exportSuccess', {
+            path: res.filePath,
+            presets: res.presetsCount,
+            sounds: res.soundboardFilesCount,
+          }),
+        },
+      });
+    } catch (err) {
+      set({
+        isBackupBusy: false,
+        backupNotice: { tone: 'error', message: formatErrorMessage(err) },
+      });
+    }
+  },
+
+  importFullBackup: async (bytes) => {
+    set({ isBackupBusy: true, backupNotice: null });
+    try {
+      const res = await bridgeImportFullBackup(bytes);
+      const [cfg, presets, sb, snap, hk, stats] = await Promise.all([
+        getConfig(),
+        bridgeListPresets(),
+        bridgeGetSoundboardState(),
+        getEngineState(),
+        bridgeGetHotkeysStatus(),
+        bridgeGetStorageStats(),
+      ]);
+      applyThemeAndPerformanceToDom(cfg);
+      if (cfg.language !== i18n.language) {
+        await i18n.changeLanguage(cfg.language);
+      }
+      set({
+        config: cfg,
+        presets,
+        soundboard: sb,
+        engineState: snap,
+        engineParams: snap.params,
+        engineTelemetry: snap.telemetry,
+        hotkeysStatus: hk,
+        storageStats: stats,
+        isBackupBusy: false,
+        backupNotice: {
+          tone: 'success',
+          message: i18n.t('backup.importSuccess', {
+            presets: res.restoredPresets,
+            sounds: res.restoredAudioFiles,
+          }),
+        },
+      });
+    } catch (err) {
+      set({
+        isBackupBusy: false,
+        backupNotice: { tone: 'error', message: formatErrorMessage(err) },
+      });
+    }
+  },
+
+  // --- Milestone 5: Optional Auto-Updater ---
+
+  checkForUpdates: async () => {
+    set({ isCheckingUpdates: true });
+    try {
+      const res = await bridgeCheckForUpdates();
+      set({ updateResult: res, isCheckingUpdates: false });
+    } catch (err) {
+      set({
+        isCheckingUpdates: false,
+        updateResult: {
+          status: 'error',
+          currentVersion: get().appInfo?.version ?? '1.0.0',
+          latestVersion: null,
+          releaseNotes: null,
+          releaseUrl: 'https://github.com/CyprienCAV/voxlab/releases',
+          canAutoInstall: false,
+          signingConfigured: false,
+          message: formatErrorMessage(err),
+        },
+      });
+    }
+  },
+
+  installUpdate: async () => {
+    set({ isInstallingUpdate: true });
+    try {
+      await bridgeInstallUpdate();
+      set({ isInstallingUpdate: false });
+    } catch (err) {
+      set({
+        isInstallingUpdate: false,
+        configError: formatErrorMessage(err),
+      });
+    }
+  },
+
+  // --- Milestone 5: Compact Always-on-Top Window ---
+
+  toggleCompactWindow: async () => {
+    try {
+      await bridgeToggleCompactWindow();
+    } catch (err) {
+      set({ engineError: formatErrorMessage(err) });
+    }
+  },
+
+  showMainStudioWindow: async () => {
+    try {
+      await bridgeShowMainStudioWindow();
+    } catch {
+      // Non-fatal
     }
   },
 }));

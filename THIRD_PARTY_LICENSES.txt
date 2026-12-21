@@ -1,0 +1,30 @@
+VOXLAB — Third-Party Open-Source Licenses & Attributions
+=========================================================
+
+VOXLAB itself is distributed under the MIT License (see LICENSE).
+It embeds or links the following open-source libraries:
+
+1. Signalsmith Stretch & Signalsmith Linear
+   Copyright (c) Signalsmith Audio
+   License: MIT
+   https://github.com/Signalsmith-Audio/signalsmith-stretch
+
+2. nnnoiseless (Rust port of RNNoise)
+   Copyright (c) Joe Neeman / Xiph.Org Foundation (RNNoise by Jean-Marc Valin)
+   License: BSD-3-Clause
+   https://github.com/jneem/nnnoiseless
+
+3. Symphonia (pure-Rust audio demuxer & WAV/MP3/OGG Vorbis decoder)
+   License: MPL-2.0
+   https://github.com/pdeljanov/Symphonia
+
+4. Tauri v2 & Official Plugins (opener, global-shortcut, updater)
+   License: MIT OR Apache-2.0
+   https://tauri.app
+
+5. cpal, rtrb, realfft, rustfft, hound, zip, flate2, reqwest, sha2, windows-rs
+   Licenses: MIT / Apache-2.0 / Zlib
+   Full dependency tree in src-tauri/Cargo.lock.
+
+Note: VOXLAB includes 7 original procedural sound effects synthesized directly in Rust
+with zero copyrighted third-party audio samples.

@@ -2,36 +2,57 @@
   <img src="docs/assets/voxlab-banner.svg" alt="VOXLAB — Voice Studio" width="100%" />
 </p>
 
-# VOXLAB
+# VOXLAB `v1.0.0`
 
-**Studio audio RP & modificateur de voix temps réel open-source pour Windows 10/11.**
+**Studio audio RP, modificateur de voix temps réel et Soundboard natif open-source pour Windows 10/11.**
 
-VOXLAB est conçu comme une alternative **ultra-légère**, **modulaire** et **100 % native** à Voicemod : interface minimaliste propulsée par **Tauri v2 + WebView2** et moteur audio écrit intégralement en **Rust** (zéro DSP en JavaScript/WebAudio).
+VOXLAB est conçu comme une alternative **ultra-légère**, **modulaire** et **100 % native** à Voicemod : interface minimaliste propulsée par **Tauri v2 + WebView2** et moteur audio écrit intégralement en **Rust** (zéro DSP ni mixage en JavaScript/WebAudio).
 
 ---
 
-## État actuel : Jalon 3 + Identité Visuelle Adaptative
+## Fonctionnalités clés (v1.0 Finale — Jalons 1 à 5)
 
-Le dépôt implémente les **Jalons 1 à 3** (`v0.1.0`, `com.voxlab.studio`) :
+Chaque outil avancé (Soundboard, Raccourcis globaux, Hold-to-Voice, Scènes RP, Mini-fenêtre, Mode Tray faible empreinte, Mises à jour) est **optionnel** et activable/désactivable sans alourdir l'usage simple.
 
-- **Identité visuelle vectorielle & 5 thèmes adaptatifs** :
-  - Monogramme **VOXLAB** en SVG pur (`VoxLabLogo`) automatiquement adapté aux variables CSS du thème actif, avec reflet lumineux GPU-safe coupé automatiquement en Mode Patate ou lorsque la fenêtre perd le focus.
-  - **Obsidian Gold** (thème par défaut : noir obsidienne `#0B0D12` & or champagne `#D8B88C` / `#F4E4CB`) + `VOXLAB Cyber`, `Obsidian Amber`, `Midnight Neon` et `Minimal Dark`.
-  - Favicon SVG adaptatif au thème actif et icônes Windows / System Tray dédiées (`npm run icons:generate`).
-- **Socle Windows WASAPI & VB-CABLE** :
-  - Mode Portable automatique (`portable.flag` → `./data/config.json`, sinon `%APPDATA%\VoxLab\config.json`), System Tray natif, énumération WASAPI par Endpoint GUID, détection et renommage UAC propre en **`VoxLab Microphone`** / **`VoxLab Engine Input`**.
 - **Moteur Audio Temps Réel 48 kHz Lock-Free** :
-  - Chaîne **Clean Mic** (Gain par profil micro, HPF 80 Hz, RNNoise `nnnoiseless`, Noise Gate, Limiteur `-1 dBFS`), **Signalsmith Stretch** C++17 vendoré en mode **`Live`** (~42,7 ms interne) ou **`Studio`** (~100 ms), routage double **VB-CABLE + Retour casque (« M'écouter »)** et Bypass HRP sans clic.
+  - **Clean Mic** (Gain sauvegardé par profil micro, HPF 80 Hz, suppression de bruit IA **RNNoise** sur CPU, Noise Gate, Limiteur anti-saturation `-1 dBFS`).
+  - **Signalsmith Stretch** C++17 vendoré en mode **`Live`** (~42,7 ms interne) ou **`Studio`** (~100 ms), routage double **VB-CABLE + Retour casque (« M'écouter »)** et **Garde-fou Anti-Larsen** (détection boucle VB-CABLE + contrôle rapide 3 points).
+  - Mode **Toggle** ou **Hold-to-Voice** optionnel (effets actifs uniquement tant que maintenu + clic radio optionnel) et bouton **Panique / HRP** (coupe instantanément les sons + Bypass HRP + bip privé casque uniquement).
 - **Rack DSP Modulaire (13 modules) & Voice Lab** :
-  - Jusqu'à 12 nœuds en série pré-alloués (`pitch_formant`, `harmonizer`, `eq_bandpass`, `saturation`, `bitcrusher`, `ring_mod`, `vocoder`, `convolver` FFT + 5 IR procédurales, `reverb`, `echo`, `modulation`, `pitch_quantizer`, `vocal_trigger`), transitions 80 ms (`crossfade` / `glitch_burst`), Macros Simple/Expert.
-  - **Boucle de test 4 s** avec garde mute VB-CABLE, enregistreur rapide `.wav` lock-free (`hound`), 4 voix intégrées, export/import `.voxpack` sécurisé et partage `VoxCode` (`VOX1:...`).
-- **Multilingue FR / EN**, **Mode Patate (Zero-Load)** et page **Feedback GitHub** avec diagnostic système anonymisé.
-
-Consultez [`ARCHITECTURE.md`](ARCHITECTURE.md) et [`docs/VOXPACK_SPEC.md`](docs/VOXPACK_SPEC.md) pour la conception détaillée et la feuille de route complète (Jalons 1 à 5, V1.5 et V2.0).
+  - Jusqu'à 12 nœuds en série pré-alloués (`pitch_formant`, `harmonizer`, `eq_bandpass`, `saturation`, `bitcrusher`, `ring_mod`, `vocoder`, `convolver` FFT + 5 IR procédurales, `reverb`, `echo`, `modulation`, `pitch_quantizer`, `vocal_trigger`), transitions 80 ms (`crossfade` / `glitch_burst`), Macros Simple/Expert, boucle de test 4 s, enregistreur `.wav` lock-free, `.voxpack` & `VoxCode` (`VOX1:...`).
+  - Presets intégrés et catalogue calibrés pour rester secs, nets et intelligibles après compression vocale en jeu (Garry's Mod / Steam / Discord).
+- **Soundboard Natif Rust** :
+  - Mixage 48 kHz lock-free jusqu'à **4 sons simultanés**, import local `.wav` / `.mp3` / `.ogg` (`symphonia`, décodé et normalisé hors thread audio), modes `once` / `loop` / `hold`, **ducking micro** optionnel, **pré-écoute casque isolée** (Shift+Clic ou icône casque — jamais envoyée dans VB-CABLE) et **7 sons RP/pirate originaux** générés procéduralement (sonnerie escargot, déclic combiné, cloche de navire, corne de brume, tonnerre/houle, squelch radio, bip censure `1 kHz`).
+- **Raccourcis Clavier Globaux, Scènes RP & Mini-fenêtre Compacte** :
+  - Capture interactive de touches (`Ctrl`/`Alt`/`Shift`), détection immédiate de doublons et alerte non bloquante sur les touches Push-to-Talk de Garry's Mod (`K`, `X`, `V`).
+  - **Scènes RP rapides** (associe voix + page Soundboard + retour casque + HRP), **Mini-fenêtre Compacte Always-on-Top**, **Mode Tray faible empreinte** (télémétrie 2 Hz & animations coupées en Tray), **Sauvegarde complète `.zip`** et **Mises à jour optionnelles** (GitHub Releases `latest.json`).
+- **Catalogue à la demande & Identité Adaptative** :
+  - Téléchargement SHA-256 vérifié depuis `voxlab-catalog`, gestionnaire de stockage local, **5 thèmes adaptatifs** (`Obsidian Gold` par défaut + `VOXLAB Cyber`, `Obsidian Amber`, `Midnight Neon`, `Minimal Dark`), **Mode Patate**, **FR / EN** et page **Feedback GitHub**.
 
 ---
 
-## Démarrage rapide (Développement)
+## Guide rapide : Garry's Mod / Steam & Discord (3 étapes)
+
+1. **Installer & renommer VB-CABLE** :
+   - Ouvrez **Paramètres → Assistant VB-CABLE**, cliquez sur **Installer via winget** (ou téléchargez sur `vb-audio.com`) puis cliquez sur **Renommer en VoxLab Microphone**.
+   - Sélectionnez votre **vrai microphone physique** en entrée et votre **casque** en sortie monitoring (le garde-fou anti-larsen vérifie automatiquement l'absence de boucle).
+2. **Sélectionner le micro dans Steam / Garry's Mod** :
+   - Dans **Steam → Paramètres → Voix** (utilisé directement par Garry's Mod), choisissez **`VoxLab Microphone (VB-Audio Virtual Cable)`** comme périphérique d'entrée vocal.
+   - Dans **Discord → Voix et vidéo**, sélectionnez également **`VoxLab Microphone`**.
+3. **Tester et jouer** :
+   - Dans **Voice Lab**, activez le moteur, vérifiez le **contrôle rapide en 3 points** (*Micro → Niveau OK → VB-CABLE prêt*) et utilisez la **boucle 4 s** pour régler votre voix sans spammer le vocal.
+   - Assignez éventuellement un raccourci **Panique / HRP** dans **Paramètres → Raccourcis clavier** (en évitant les touches PTT GMod `K`, `X`, `V` seules).
+
+---
+
+## Mode Portable (Clé USB / Dossier autonome)
+
+Téléchargez **`VOXLAB-Portable.zip`** depuis les [GitHub Releases](https://github.com/CyprienCAV/voxlab/releases) (qui inclut déjà un fichier vide `portable.flag` à côté de `voxlab.exe`), ou créez simplement un fichier vide nommé `portable.flag` dans le même dossier que `voxlab.exe` :
+- `config.json`, `presets/`, `packs/`, `soundboard/`, `recordings/` et `exports/` sont alors stockés dans **`./data/`** sans toucher à `%APPDATA%\VoxLab\`.
+
+---
+
+## Développement & Build local
 
 ### Prérequis
 - **Node.js 22+** et **npm**
@@ -54,7 +75,7 @@ npm run tauri dev
 npx tsc --noEmit
 npm run build
 
-# Vérification & tests du backend Rust
+# Vérification & tests du backend Rust (31 tests unitaires)
 cargo check --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml
 
@@ -62,23 +83,20 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run icons:generate
 ```
 
-### Mode Portable
-Créez un fichier vide nommé `portable.flag` dans le même dossier que `voxlab.exe` : la configuration, les presets et les enregistrements seront stockés dans `./data/`.
+Consultez [`ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/VOXPACK_SPEC.md`](docs/VOXPACK_SPEC.md) et [`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md) pour la conception détaillée, les spécifications `.voxpack` et la signature des releases Windows (`VOXLAB-Setup.exe`, `VOXLAB-Portable.zip`, `SHA256SUMS.txt`).
 
 ---
 
 ## Quick Overview (English)
 
-**VOXLAB** is an open-source, ultra-lightweight real-time voice modifier and RP audio studio for **Windows 10/11**, built with **Tauri v2 (Rust)** and **React 19 + TypeScript + Tailwind CSS v4** — with zero JavaScript/WebAudio DSP.
+**VOXLAB v1.0** is an open-source, ultra-lightweight real-time voice modifier, modular DSP studio, and native Soundboard for **Windows 10/11**, built with **Tauri v2 (Rust)** and **React 19 + TypeScript + Tailwind CSS v4** — with zero JavaScript/WebAudio DSP.
 
-- **Adaptive Vector Identity & 5 Themes**: pure-SVG `VoxLabLogo` dynamically bound to CSS theme variables, defaulting to **Obsidian Gold** (`#0B0D12` & champagne gold `#D8B88C` / `#F4E4CB`) alongside `VOXLAB Cyber`, `Obsidian Amber`, `Midnight Neon`, and `Minimal Dark`, with Potato Mode (Zero-Load) and auto-pausing visuals.
-- **Lock-Free 48 kHz Rust Audio Engine**: Clean Mic (per-mic gain, 80 Hz HPF, RNNoise, Noise Gate, `-1 dBFS` limiter), vendored C++17 Signalsmith Stretch (`Live` ~42.7 ms / `Studio` ~100 ms), dual routing (VB-CABLE + headphone monitor), and click-free OOC Bypass.
-- **Modular 13-Module DSP Rack & Voice Lab**: pre-allocated chainable effects, 80 ms crossfade/glitch transitions, Simple/Expert macros, 4 s loop tester, lock-free `.wav` recorder, `.voxpack` secure bundles, and `VoxCode` (`VOX1:...`) sharing.
-
-See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full technical design and roadmap.
+- **Lock-Free 48 kHz Rust Audio Engine**: Clean Mic (per-mic gain, 80 Hz HPF, RNNoise, Noise Gate, `-1 dBFS` limiter), vendored C++17 Signalsmith Stretch (`Live` ~42.7 ms / `Studio` ~100 ms), dual routing (VB-CABLE + headphone monitor), Anti-Larsen loopback guard, optional **Hold-to-Voice**, and **Panic / OOC** button with private headphone beep.
+- **Modular 13-Module DSP Rack & Native Soundboard**: up to 12 chainable real-time effects, 4-slot lock-free Soundboard (`.wav`/`.mp3`/`.ogg` off-thread decoding, mic ducking, headphone-only preview, 7 built-in procedural RP sounds), Quick RP Scenes, reconfigurable global hotkeys (with GMod `K`/`X`/`V` warning), Always-on-Top Compact Window, Low-Footprint Tray Mode, full `.zip` backup/restore, and optional GitHub Releases updates.
+- **Portable & Installer Builds**: official Windows releases publish `VOXLAB-Setup.exe`, `VOXLAB-Portable.zip` (with `portable.flag`), and `SHA256SUMS.txt`.
 
 ---
 
 ## Licence
 
-Distribué sous licence **MIT**. Voir [`LICENSE`](LICENSE).
+Distribué sous licence **MIT**. Voir [`LICENSE`](LICENSE) et [`THIRD_PARTY_LICENSES.txt`](THIRD_PARTY_LICENSES.txt).

@@ -1,31 +1,46 @@
 pub mod audio;
+pub mod backup;
 pub mod config;
+pub mod hotkeys;
 pub mod packs;
+pub mod updater;
 
 use audio::engine::{check_preset_assets_dir, AudioEngineState};
 use audio::monitor::AudioMonitorState;
+use audio::soundboard::SoundboardState;
 use config::ConfigState;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 
 const TRAY_ID: &str = "main-tray";
+const COMPACT_WINDOW_LABEL: &str = "compact";
 
-fn tray_labels(language: &str) -> (&'static str, &'static str) {
+fn tray_labels(language: &str) -> (&'static str, &'static str, &'static str, &'static str) {
     if language == "en" {
-        ("Show VOXLAB", "Quit")
+        ("Show VOXLAB", "Compact Window", "Panic / OOC Bypass", "Quit")
     } else {
-        ("Afficher VOXLAB", "Quitter")
+        (
+            "Afficher VOXLAB",
+            "Mini-fenêtre Compacte",
+            "Panique / Bypass HRP",
+            "Quitter",
+        )
     }
 }
 
 fn build_tray_menu(app: &AppHandle, language: &str) -> tauri::Result<Menu<tauri::Wry>> {
-    let (show_label, quit_label) = tray_labels(language);
+    let (show_label, compact_label, panic_label, quit_label) = tray_labels(language);
     let show_item = MenuItem::with_id(app, "show", show_label, true, None::<&str>)?;
+    let compact_item = MenuItem::with_id(app, "compact", compact_label, true, None::<&str>)?;
+    let panic_item = MenuItem::with_id(app, "panic", panic_label, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit_item = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
-    Menu::with_items(app, &[&show_item, &separator, &quit_item])
+    Menu::with_items(
+        app,
+        &[&show_item, &compact_item, &panic_item, &separator, &quit_item],
+    )
 }
 
 pub fn update_tray_language(app: &AppHandle, language: &str) -> tauri::Result<()> {
@@ -36,12 +51,62 @@ pub fn update_tray_language(app: &AppHandle, language: &str) -> tauri::Result<()
     Ok(())
 }
 
-fn show_main_window(app: &AppHandle) {
+pub fn show_main_window(app: &AppHandle) {
+    if let Some(engine) = app.try_state::<AudioEngineState>() {
+        engine.set_tray_sleeping(false);
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+    let _ = app.emit("tray-mode-changed", false);
+}
+
+/// Opens, shows, or hides the optional Always-on-Top Compact Mini-Window.
+pub fn toggle_compact_window_internal(app: &AppHandle) -> Result<bool, String> {
+    if let Some(win) = app.get_webview_window(COMPACT_WINDOW_LABEL) {
+        let visible = win.is_visible().unwrap_or(false);
+        if visible {
+            let _ = win.hide();
+            return Ok(false);
+        } else {
+            let _ = win.show();
+            let _ = win.unminimize();
+            let _ = win.set_focus();
+            return Ok(true);
+        }
+    }
+
+    let builder = WebviewWindowBuilder::new(
+        app,
+        COMPACT_WINDOW_LABEL,
+        WebviewUrl::App("index.html?compact=1".into()),
+    )
+    .title("VOXLAB Compact")
+    .inner_size(340.0, 490.0)
+    .min_inner_size(290.0, 360.0)
+    .resizable(true)
+    .always_on_top(true)
+    .decorations(true)
+    .theme(Some(tauri::Theme::Dark));
+
+    let win = builder
+        .build()
+        .map_err(|e| format!("Impossible d'ouvrir la mini-fenêtre compacte : {e}"))?;
+    let _ = win.set_focus();
+    Ok(true)
+}
+
+#[tauri::command]
+fn toggle_compact_window(app: AppHandle) -> Result<bool, String> {
+    toggle_compact_window_internal(&app)
+}
+
+#[tauri::command]
+fn show_main_studio_window(app: AppHandle) -> Result<(), String> {
+    show_main_window(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -60,12 +125,11 @@ pub fn run() {
     let initial_lang = config_state.language();
     let presets_dir = config_state.presets_dir();
     let packs_dir = config_state.packs_dir();
+    let storage_dir = config_state.storage_dir.clone();
     let _ = packs::ensure_builtin_presets(&presets_dir);
 
-    let active_preset_id = config_state
-        .snapshot()
-        .map(|c| c.active_preset_id)
-        .unwrap_or_else(|_| "original".to_string());
+    let initial_cfg = config_state.snapshot().unwrap_or_default();
+    let active_preset_id = initial_cfg.active_preset_id.clone();
 
     let (initial_preset, initial_assets) =
         packs::load_preset_and_assets_dir(&presets_dir, &packs_dir, &active_preset_id)
@@ -76,13 +140,20 @@ pub fn run() {
                 (fallback, assets)
             });
 
+    let soundboard_state = SoundboardState::load_or_init(storage_dir);
     let engine_state =
         AudioEngineState::from_config_state(&config_state, &initial_preset, initial_assets);
+    engine_state.apply_soundboard_settings(&soundboard_state.settings());
+
+    let initial_hotkeys = hotkeys::collect_effective_hotkeys(&initial_cfg, Some(&soundboard_state));
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(updater::build_updater_plugin())
         .manage(config_state)
         .manage(engine_state)
+        .manage(soundboard_state)
         .manage(AudioMonitorState::default())
         .manage(packs::catalog::CatalogState::new())
         .setup(move |app| {
@@ -95,6 +166,22 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "show" => show_main_window(app),
+                    "compact" => {
+                        let _ = toggle_compact_window_internal(app);
+                    }
+                    "panic" => {
+                        if let (Some(engine), Some(cfg)) = (
+                            app.try_state::<AudioEngineState>(),
+                            app.try_state::<ConfigState>(),
+                        ) {
+                            let beep = cfg
+                                .snapshot()
+                                .map(|c| c.panic_beep_enabled)
+                                .unwrap_or(true);
+                            engine.trigger_panic_hrp_internal(beep);
+                            let _ = app.emit("voxlab-state-sync", "panic-hrp");
+                        }
+                    }
                     "quit" => {
                         let engine = app.state::<AudioEngineState>();
                         engine.stop(Some(app));
@@ -124,23 +211,41 @@ pub fn run() {
             }
 
             tray_builder.build(app)?;
+
+            // Register saved global hotkeys (non-fatal on headless Linux / Wayland)
+            let _ = hotkeys::apply_hotkeys(app_handle, &initial_hotkeys);
+
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() != "main" {
+            let label = window.label();
+            if label == COMPACT_WINDOW_LABEL {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                return;
+            }
+            if label != "main" {
                 return;
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
-                let should_minimize = app
+                let (should_minimize, low_footprint) = app
                     .try_state::<ConfigState>()
-                    .map(|cfg| cfg.minimize_to_tray())
-                    .unwrap_or(false);
+                    .map(|cfg| (cfg.minimize_to_tray(), cfg.low_footprint_tray_mode()))
+                    .unwrap_or((false, true));
 
                 if should_minimize {
                     api.prevent_close();
                     if let Some(monitor) = app.try_state::<AudioMonitorState>() {
                         monitor.stop(None);
+                    }
+                    if low_footprint {
+                        if let Some(engine) = app.try_state::<AudioEngineState>() {
+                            engine.set_tray_sleeping(true);
+                        }
+                        let _ = app.emit("tray-mode-changed", true);
                     }
                     let _ = window.hide();
                 } else {
@@ -157,7 +262,12 @@ pub fn run() {
             config::get_config,
             config::save_config,
             config::get_app_info,
+            config::list_scenes,
+            config::save_scene,
+            config::delete_scene,
+            config::activate_scene,
             audio::devices::list_audio_devices,
+            audio::devices::check_loopback_guard,
             audio::vbcable::get_vbcable_status,
             audio::vbcable::install_vbcable,
             audio::vbcable::rename_vbcable_to_voxlab,
@@ -178,6 +288,20 @@ pub fn run() {
             audio::engine::clear_loop,
             audio::engine::start_wav_recording,
             audio::engine::stop_wav_recording,
+            audio::engine::set_voice_mode,
+            audio::engine::set_hold_voice_active,
+            audio::engine::set_mic_muted,
+            audio::engine::trigger_panic_hrp,
+            audio::soundboard::get_soundboard_state,
+            audio::soundboard::update_soundboard_settings,
+            audio::soundboard::play_soundboard_pad,
+            audio::soundboard::stop_soundboard_pad,
+            audio::soundboard::stop_all_soundboard,
+            audio::soundboard::import_soundboard_audio,
+            audio::soundboard::update_soundboard_pad,
+            audio::soundboard::delete_soundboard_pad,
+            audio::soundboard::add_soundboard_page,
+            audio::soundboard::delete_soundboard_page,
             packs::list_presets,
             packs::activate_preset,
             packs::save_preset,
@@ -195,6 +319,14 @@ pub fn run() {
             packs::catalog::remove_catalog_pack,
             packs::catalog::get_storage_stats,
             packs::catalog::clear_cache,
+            hotkeys::get_hotkeys_status,
+            hotkeys::save_hotkeys_config,
+            backup::export_full_backup,
+            backup::import_full_backup,
+            updater::check_for_updates,
+            updater::install_update,
+            toggle_compact_window,
+            show_main_studio_window,
             open_external_url,
         ])
         .run(tauri::generate_context!())

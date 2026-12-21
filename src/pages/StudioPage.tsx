@@ -15,9 +15,12 @@ import {
   Layers,
   Link2,
   Mic,
+  MicOff,
   Pause,
+  PictureInPicture2,
   Play,
   Power,
+  Radio,
   Repeat,
   RotateCcw,
   Save,
@@ -32,9 +35,11 @@ import {
   Waves,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { AudioQuickCheck } from '../components/AudioQuickCheck';
 import { DspRackEditor } from '../components/DspRackEditor';
 import { DualVuMeter } from '../components/DualVuMeter';
-import type { LatencyMode } from '../lib/tauriBridge';
+import { QuickScenesBar } from '../components/QuickScenesBar';
+import type { LatencyMode, VoiceActivationMode } from '../lib/tauriBridge';
 import { useAppStore } from '../stores/useAppStore';
 
 const PITCH_PRESETS = [-12, -6, 0, 6, 12] as const;
@@ -134,6 +139,11 @@ export function StudioPage() {
   const setBypassHrp = useAppStore((s) => s.setBypassHrp);
   const setMonitorEnabled = useAppStore((s) => s.setMonitorEnabled);
   const setLatencyMode = useAppStore((s) => s.setLatencyMode);
+  const setVoiceMode = useAppStore((s) => s.setVoiceMode);
+  const setHoldVoiceActive = useAppStore((s) => s.setHoldVoiceActive);
+  const setMicMuted = useAppStore((s) => s.setMicMuted);
+  const triggerPanicHrp = useAppStore((s) => s.triggerPanicHrp);
+  const toggleCompactWindow = useAppStore((s) => s.toggleCompactWindow);
   const updateEngineParams = useAppStore((s) => s.updateEngineParams);
   const updateMicProfile = useAppStore((s) => s.updateMicProfile);
   const resetPitchFormants = useAppStore((s) => s.resetPitchFormants);
@@ -159,6 +169,10 @@ export function StudioPage() {
   const isRunning = telemetry.isRunning;
   const bypassHrp = engineState?.bypassHrp ?? telemetry.bypassHrp;
   const monitorEnabled = engineState?.monitorEnabled ?? false;
+  const micMuted = engineState?.micMuted ?? telemetry.micMuted;
+  const voiceMode: VoiceActivationMode =
+    engineState?.voiceMode ?? config.voiceMode ?? 'toggle';
+  const holdVoiceActive = engineState?.holdVoiceActive ?? telemetry.holdVoiceActive;
   const latencyMode: LatencyMode =
     engineState?.latencyMode ?? config.latencyMode ?? 'live';
   const activePresetId = engineState?.activePresetId ?? config.activePresetId ?? 'original';
@@ -308,6 +322,16 @@ export function StudioPage() {
           </div>
 
           <button
+            id="studio-compact-window-btn"
+            type="button"
+            onClick={() => void toggleCompactWindow()}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]"
+          >
+            <PictureInPicture2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+            <span>{t('rpTools.compactBtn')}</span>
+          </button>
+
+          <button
             id="studio-open-settings-btn"
             type="button"
             onClick={() => setActivePage('settings')}
@@ -318,6 +342,12 @@ export function StudioPage() {
           </button>
         </div>
       </header>
+
+      {/* Anti-Larsen Guard & 3-Point Quick Audio Readiness Check */}
+      <AudioQuickCheck showSettingsLink showChecklist />
+
+      {/* Optional Quick RP Scenes Bar */}
+      <QuickScenesBar />
 
       {/* ================================================================= */}
       {/* 1. AUDIO HEALTH BANNER + LIVE / STUDIO LATENCY MODE SWITCH        */}
@@ -652,6 +682,17 @@ export function StudioPage() {
           </button>
 
           <button
+            id="studio-panic-hrp-btn"
+            type="button"
+            title={t('rpTools.panicHrpTooltip')}
+            onClick={() => void triggerPanicHrp()}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--status-danger)]/60 bg-[var(--status-danger)]/15 px-4 py-3 text-xs font-bold text-[var(--status-danger)] transition-colors hover:bg-[var(--status-danger)]/25"
+          >
+            <ShieldAlert className="h-4 w-4" />
+            <span>{t('rpTools.panicHrp')}</span>
+          </button>
+
+          <button
             id="studio-bypass-hrp-btn"
             type="button"
             onClick={() => void setBypassHrp(!bypassHrp)}
@@ -661,8 +702,22 @@ export function StudioPage() {
                 : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
             }`}
           >
-            <ShieldAlert className="h-4 w-4" />
+            <Shield className="h-4 w-4" />
             <span>{t('studio.transport.bypassHrp')}</span>
+          </button>
+
+          <button
+            id="studio-mic-mute-btn"
+            type="button"
+            onClick={() => void setMicMuted(!micMuted)}
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-3 text-xs font-semibold transition-colors ${
+              micMuted
+                ? 'border-[var(--status-danger)]/60 bg-[var(--status-danger)]/15 text-[var(--status-danger)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {micMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            <span>{micMuted ? t('rpTools.micMute') : t('rpTools.micLive')}</span>
           </button>
 
           <button
@@ -732,6 +787,81 @@ export function StudioPage() {
               />
             </div>
           </div>
+        </div>
+
+        {/* Optional Voice Activation Mode: Toggle vs Hold-to-Voice */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/65 px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="flex items-center gap-1.5 font-semibold text-[var(--text-secondary)]">
+              <Radio className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              <span>{t('rpTools.voiceModeLabel')}:</span>
+            </span>
+
+            <div className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-0.5 text-[11px]">
+              <button
+                id="voice-mode-toggle-btn"
+                type="button"
+                onClick={() => void setVoiceMode('toggle')}
+                className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                  voiceMode === 'toggle'
+                    ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {t('rpTools.modeToggle')}
+              </button>
+              <button
+                id="voice-mode-hold-btn"
+                type="button"
+                onClick={() => void setVoiceMode('hold_to_voice')}
+                className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                  voiceMode === 'hold_to_voice'
+                    ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {t('rpTools.modeHold')}
+              </button>
+            </div>
+          </div>
+
+          {voiceMode === 'hold_to_voice' && (
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                id="studio-hold-voice-trigger"
+                type="button"
+                onMouseDown={() => void setHoldVoiceActive(true)}
+                onMouseUp={() => void setHoldVoiceActive(false)}
+                onMouseLeave={() => {
+                  if (holdVoiceActive) void setHoldVoiceActive(false);
+                }}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                  holdVoiceActive
+                    ? 'border-[var(--status-success)] bg-[var(--status-success)]/20 text-[var(--status-success)]'
+                    : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-secondary)]'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    holdVoiceActive ? 'bg-[var(--status-success)]' : 'bg-[var(--text-muted)]'
+                  }`}
+                />
+                <span>
+                  {holdVoiceActive ? t('rpTools.holdActive') : t('rpTools.holdButton')}
+                </span>
+              </button>
+
+              <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={config.holdVoiceClickSfx}
+                  onChange={(e) => void setVoiceMode('hold_to_voice', e.target.checked)}
+                  className="accent-[var(--accent-primary)]"
+                />
+                <span>{t('rpTools.holdClickSfx')}</span>
+              </label>
+            </div>
+          )}
         </div>
 
         {/* Voice Lab Tools Row: 4s Loop Tester + Quick WAV Recorder */}

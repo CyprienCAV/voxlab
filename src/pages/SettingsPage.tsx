@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Archive,
+  Bell,
   Cable,
   Check,
   CheckCircle2,
+  CloudDownload,
   Copy,
   Database,
   Download,
@@ -14,6 +17,7 @@ import {
   Info,
   Mic,
   Minimize2,
+  Moon,
   Package,
   Palette,
   RefreshCw,
@@ -22,11 +26,15 @@ import {
   Tag,
   Terminal,
   Trash2,
+  Upload,
   Zap,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { AudioQuickCheck } from '../components/AudioQuickCheck';
+import { HotkeysSettingsSection } from '../components/HotkeysSettingsSection';
 import { VoxLabLogo } from '../components/brand/VoxLabLogo';
 import { VuMeter } from '../components/VuMeter';
+import { openExternalUrl } from '../lib/tauriBridge';
 import { THEMES, type ThemeId } from '../themes/themes';
 import { useAppStore } from '../stores/useAppStore';
 import type { AppLanguage } from '../i18n';
@@ -135,6 +143,13 @@ export function SettingsPage() {
   const removingPackId = useAppStore((s) => s.removingPackId);
   const storageNotice = useAppStore((s) => s.storageNotice);
 
+  // Milestone 5 Backup & Updater state
+  const isBackupBusy = useAppStore((s) => s.isBackupBusy);
+  const backupNotice = useAppStore((s) => s.backupNotice);
+  const updateResult = useAppStore((s) => s.updateResult);
+  const isCheckingUpdates = useAppStore((s) => s.isCheckingUpdates);
+  const isInstallingUpdate = useAppStore((s) => s.isInstallingUpdate);
+
   const updateConfig = useAppStore((s) => s.updateConfig);
   const refreshAudioDevices = useAppStore((s) => s.refreshAudioDevices);
   const installVbCable = useAppStore((s) => s.installVbCable);
@@ -145,8 +160,14 @@ export function SettingsPage() {
   const clearCache = useAppStore((s) => s.clearCache);
   const removeCatalogPack = useAppStore((s) => s.removeCatalogPack);
   const clearStorageNotice = useAppStore((s) => s.clearStorageNotice);
+  const exportFullBackup = useAppStore((s) => s.exportFullBackup);
+  const importFullBackup = useAppStore((s) => s.importFullBackup);
+  const clearBackupNotice = useAppStore((s) => s.clearBackupNotice);
+  const checkForUpdates = useAppStore((s) => s.checkForUpdates);
+  const installUpdate = useAppStore((s) => s.installUpdate);
 
   const [copiedPath, setCopiedPath] = useState(false);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     void refreshStorageStats();
@@ -213,6 +234,13 @@ export function SettingsPage() {
     }
   };
 
+  const handleImportBackupFile = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    await importFullBackup(Array.from(new Uint8Array(buf)));
+  };
+
   const formatDeviceOption = (name: string, isDefault: boolean, isVbcable: boolean) => {
     const tags: string[] = [];
     if (isVbcable) tags.push(t('settings.audio.vbcableTag'));
@@ -250,7 +278,7 @@ export function SettingsPage() {
       </header>
 
       {/* ================================================================= */}
-      {/* 1. AUDIO & WASAPI ROUTING + REAL-TIME VU METER                     */}
+      {/* 1. AUDIO & WASAPI ROUTING + ANTI-LARSEN GUARD + REAL-TIME VU      */}
       {/* ================================================================= */}
       <section className="studio-panel flex flex-col gap-5 rounded-2xl p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -374,6 +402,9 @@ export function SettingsPage() {
             </p>
           </div>
         </div>
+
+        {/* Anti-Larsen Guard + 3-Point Quick Audio Checklist */}
+        <AudioQuickCheck showChecklist />
 
         {/* Real-Time Canvas VU Meter */}
         <VuMeter />
@@ -640,11 +671,43 @@ export function SettingsPage() {
             icon={<Minimize2 className="h-4 w-4" />}
             onChange={(next) => void updateConfig({ minimizeToTray: next })}
           />
+
+          <ToggleRow
+            id="toggle-low-footprint-tray"
+            title={t('trayAndRpSettings.lowFootprintTrayTitle')}
+            description={t('trayAndRpSettings.lowFootprintTrayDesc')}
+            checked={config.lowFootprintTrayMode}
+            icon={<Moon className="h-4 w-4" />}
+            onChange={(next) => void updateConfig({ lowFootprintTrayMode: next })}
+          />
+
+          <ToggleRow
+            id="toggle-panic-beep"
+            title={t('trayAndRpSettings.panicBeepTitle')}
+            description={t('trayAndRpSettings.panicBeepDesc')}
+            checked={config.panicBeepEnabled}
+            icon={<Bell className="h-4 w-4" />}
+            onChange={(next) => void updateConfig({ panicBeepEnabled: next })}
+          />
+
+          <ToggleRow
+            id="toggle-scenes-enabled"
+            title={t('trayAndRpSettings.scenesToggleTitle')}
+            description={t('trayAndRpSettings.scenesToggleDesc')}
+            checked={config.scenesEnabled}
+            icon={<Sparkles className="h-4 w-4" />}
+            onChange={(next) => void updateConfig({ scenesEnabled: next })}
+          />
         </div>
       </section>
 
       {/* ================================================================= */}
-      {/* 4. LOCAL STORAGE MANAGER (PACKS, PRESETS, RECORDINGS, CACHE)      */}
+      {/* 4. RECONFIGURABLE GLOBAL KEYBOARD SHORTCUTS (OPTIONAL)            */}
+      {/* ================================================================= */}
+      <HotkeysSettingsSection />
+
+      {/* ================================================================= */}
+      {/* 5. LOCAL STORAGE MANAGER (PACKS, PRESETS, RECORDINGS, CACHE)      */}
       {/* ================================================================= */}
       <section className="studio-panel flex flex-col gap-4 rounded-2xl p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -844,7 +907,153 @@ export function SettingsPage() {
       </section>
 
       {/* ================================================================= */}
-      {/* 5. GENERAL & CONFIGURATION (LANGUAGE + PORTABLE MODE)             */}
+      {/* 6. FULL BACKUP (.zip) & OPTIONAL UPDATES                          */}
+      {/* ================================================================= */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        {/* Full Backup (.zip) */}
+        <section className="studio-panel flex flex-col justify-between gap-4 rounded-2xl p-5">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
+              <Archive className="h-4 w-4 text-[var(--accent-primary)]" />
+              <span>{t('backup.title')}</span>
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+              {t('backup.subtitle')}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              id="backup-export-btn"
+              type="button"
+              disabled={isBackupBusy}
+              onClick={() => void exportFullBackup()}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-bold text-[var(--accent-contrast)] transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>{isBackupBusy ? t('backup.exporting') : t('backup.exportBtn')}</span>
+            </button>
+
+            <button
+              id="backup-import-btn"
+              type="button"
+              disabled={isBackupBusy}
+              onClick={() => backupInputRef.current?.click()}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)] disabled:opacity-50"
+            >
+              <Upload className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              <span>{isBackupBusy ? t('backup.importing') : t('backup.importBtn')}</span>
+            </button>
+
+            <input
+              ref={backupInputRef}
+              type="file"
+              accept=".zip,application/zip"
+              className="hidden"
+              onChange={(e) => {
+                void handleImportBackupFile(e.target.files);
+                e.target.value = '';
+              }}
+            />
+          </div>
+
+          {backupNotice && (
+            <div
+              role={backupNotice.tone === 'error' ? 'alert' : 'status'}
+              className={`flex items-start justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                backupNotice.tone === 'success'
+                  ? 'border-[var(--status-success)]/45 bg-[var(--status-success)]/12 text-[var(--status-success)]'
+                  : 'border-[var(--status-danger)]/45 bg-[var(--status-danger)]/12 text-[var(--status-danger)]'
+              }`}
+            >
+              <span className="break-all">{backupNotice.message}</span>
+              <button
+                type="button"
+                onClick={clearBackupNotice}
+                className="cursor-pointer font-bold opacity-80 hover:opacity-100"
+              >
+                ×
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* Optional Auto-Updater */}
+        <section className="studio-panel flex flex-col justify-between gap-4 rounded-2xl p-5">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
+              <CloudDownload className="h-4 w-4 text-[var(--accent-primary)]" />
+              <span>{t('updates.title')}</span>
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+              {t('updates.subtitle')}
+            </p>
+          </div>
+
+          <ToggleRow
+            id="toggle-auto-updates"
+            title={t('updates.autoCheckTitle')}
+            description={t('updates.autoCheckDesc')}
+            checked={config.autoCheckUpdates}
+            icon={<RefreshCw className="h-4 w-4" />}
+            onChange={(next) => void updateConfig({ autoCheckUpdates: next })}
+          />
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              id="updates-check-btn"
+              type="button"
+              disabled={isCheckingUpdates}
+              onClick={() => void checkForUpdates()}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-border)] disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 text-[var(--accent-primary)] ${isCheckingUpdates ? 'animate-spin' : ''}`} />
+              <span>{isCheckingUpdates ? t('updates.checking') : t('updates.checkBtn')}</span>
+            </button>
+
+            {updateResult?.status === 'available' && updateResult.canAutoInstall && (
+              <button
+                id="updates-install-btn"
+                type="button"
+                disabled={isInstallingUpdate}
+                onClick={() => void installUpdate()}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-bold text-[var(--accent-contrast)] hover:opacity-90 disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{isInstallingUpdate ? t('updates.installing') : t('updates.installBtn')}</span>
+              </button>
+            )}
+
+            {updateResult?.status === 'available' && !updateResult.canAutoInstall && (
+              <button
+                type="button"
+                onClick={() => void openExternalUrl(updateResult.releaseUrl)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-bold text-[var(--accent-contrast)] hover:opacity-90"
+              >
+                <span>{t('updates.openReleaseBtn')}</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {updateResult && (
+            <p
+              className={`rounded-xl border px-3 py-2 text-xs ${
+                updateResult.status === 'available'
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-secondary)]'
+                  : updateResult.status === 'error'
+                    ? 'border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 text-[var(--status-danger)]'
+                    : 'border-[var(--status-success)]/35 bg-[var(--status-success)]/10 text-[var(--status-success)]'
+              }`}
+            >
+              {updateResult.message}
+            </p>
+          )}
+        </section>
+      </div>
+
+      {/* ================================================================= */}
+      {/* 7. GENERAL & CONFIGURATION (LANGUAGE + PORTABLE MODE)             */}
       {/* ================================================================= */}
       <section className="studio-panel flex flex-col gap-4 rounded-2xl p-5">
         <div>

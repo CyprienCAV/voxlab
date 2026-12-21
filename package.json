@@ -1,6 +1,6 @@
 {
   "name": "voxlab",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "VOXLAB — Open-source real-time voice modifier and RP audio studio for Windows 10/11",

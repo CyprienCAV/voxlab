@@ -206,3 +206,179 @@ mod platform {
 }
 
 pub use platform::list_audio_devices_internal;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoopbackCheckResult {
+    pub has_loopback_risk: bool,
+    pub monitor_is_vbcable: bool,
+    pub resolved_input_name: Option<String>,
+    pub resolved_virtual_name: Option<String>,
+    pub reason: Option<String>,
+}
+
+/// Detects whether the effective microphone input and virtual output both point to VB-CABLE,
+/// which would create an immediate infinite Larsen / acoustic feedback loop.
+pub fn is_loopback_risk(
+    devices: &[AudioDeviceInfo],
+    input_device_id: Option<&str>,
+    virtual_output_device_id: Option<&str>,
+    monitor_device_id: Option<&str>,
+) -> LoopbackCheckResult {
+    let resolved_input = input_device_id
+        .filter(|id| !id.trim().is_empty())
+        .and_then(|id| {
+            devices
+                .iter()
+                .find(|d| d.direction == AudioDirection::Input && d.id == id)
+        })
+        .or_else(|| {
+            devices
+                .iter()
+                .find(|d| d.direction == AudioDirection::Input && d.is_default)
+        })
+        .or_else(|| devices.iter().find(|d| d.direction == AudioDirection::Input));
+
+    let resolved_virtual = virtual_output_device_id
+        .filter(|id| !id.trim().is_empty())
+        .and_then(|id| {
+            devices
+                .iter()
+                .find(|d| d.direction == AudioDirection::Output && d.id == id)
+        })
+        .or_else(|| {
+            devices
+                .iter()
+                .find(|d| d.direction == AudioDirection::Output && d.is_vbcable)
+        })
+        .or_else(|| {
+            devices
+                .iter()
+                .find(|d| d.direction == AudioDirection::Output && d.is_default)
+        });
+
+    let resolved_monitor = monitor_device_id
+        .filter(|id| !id.trim().is_empty())
+        .and_then(|id| {
+            devices
+                .iter()
+                .find(|d| d.direction == AudioDirection::Output && d.id == id)
+        })
+        .or_else(|| {
+            devices
+                .iter()
+                .find(|d| d.direction == AudioDirection::Output && d.is_default)
+        });
+
+    let input_is_vb = resolved_input.map(|d| d.is_vbcable).unwrap_or(false);
+    let virtual_is_vb = resolved_virtual.map(|d| d.is_vbcable).unwrap_or(false);
+    let monitor_is_vb = resolved_monitor.map(|d| d.is_vbcable).unwrap_or(false);
+    let has_loopback_risk = input_is_vb && virtual_is_vb;
+
+    let reason = if has_loopback_risk {
+        Some(
+            "Boucle audio (Larsen) détectée : votre micro d'entrée ET votre sortie virtuelle pointent tous deux vers VB-CABLE. Sélectionnez votre vrai microphone physique en entrée."
+                .to_string(),
+        )
+    } else if monitor_is_vb {
+        Some(
+            "La sortie casque (« M'écouter ») pointe vers VB-CABLE : sélectionnez votre casque physique pour éviter un écho dans votre micro virtuel."
+                .to_string(),
+        )
+    } else {
+        None
+    };
+
+    LoopbackCheckResult {
+        has_loopback_risk,
+        monitor_is_vbcable: monitor_is_vb,
+        resolved_input_name: resolved_input.map(|d| d.name.clone()),
+        resolved_virtual_name: resolved_virtual.map(|d| d.name.clone()),
+        reason,
+    }
+}
+
+#[tauri::command]
+pub fn check_loopback_guard(
+    config_state: tauri::State<'_, crate::config::ConfigState>,
+) -> Result<LoopbackCheckResult, String> {
+    let cfg = config_state.snapshot()?;
+    let devices = list_audio_devices_internal()?;
+    Ok(is_loopback_risk(
+        &devices,
+        cfg.input_device_id.as_deref(),
+        cfg.virtual_output_device_id.as_deref(),
+        cfg.monitor_device_id.as_deref(),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_devices() -> Vec<AudioDeviceInfo> {
+        vec![
+            AudioDeviceInfo {
+                id: "mic-usb".into(),
+                name: "HyperX QuadCast".into(),
+                device_desc: "HyperX QuadCast".into(),
+                adapter_name: "USB Audio".into(),
+                direction: AudioDirection::Input,
+                is_default: true,
+                is_vbcable: false,
+            },
+            AudioDeviceInfo {
+                id: "vb-cap".into(),
+                name: "VoxLab Microphone (VB-Audio Virtual Cable)".into(),
+                device_desc: "VoxLab Microphone".into(),
+                adapter_name: "VB-Audio Virtual Cable".into(),
+                direction: AudioDirection::Input,
+                is_default: false,
+                is_vbcable: true,
+            },
+            AudioDeviceInfo {
+                id: "vb-ren".into(),
+                name: "VoxLab Engine Input (VB-Audio Virtual Cable)".into(),
+                device_desc: "VoxLab Engine Input".into(),
+                adapter_name: "VB-Audio Virtual Cable".into(),
+                direction: AudioDirection::Output,
+                is_default: false,
+                is_vbcable: true,
+            },
+            AudioDeviceInfo {
+                id: "headset".into(),
+                name: "Beyerdynamic DT 990".into(),
+                device_desc: "Beyerdynamic DT 990".into(),
+                adapter_name: "Realtek Audio".into(),
+                direction: AudioDirection::Output,
+                is_default: true,
+                is_vbcable: false,
+            },
+        ]
+    }
+
+    #[test]
+    fn loopback_guard_flags_vbcable_input_to_vbcable_output() {
+        let devices = sample_devices();
+
+        // Safe routing: physical mic -> VB-CABLE, headphones -> headset
+        let safe = is_loopback_risk(&devices, Some("mic-usb"), Some("vb-ren"), Some("headset"));
+        assert!(!safe.has_loopback_risk);
+        assert!(!safe.monitor_is_vbcable);
+
+        // Dangerous Larsen loop: VB-CABLE capture -> VB-CABLE render
+        let danger = is_loopback_risk(&devices, Some("vb-cap"), Some("vb-ren"), Some("headset"));
+        assert!(danger.has_loopback_risk);
+        assert!(danger.reason.is_some());
+
+        // Auto-detected VB-CABLE output when virtual_output_device_id is None
+        let danger_auto = is_loopback_risk(&devices, Some("vb-cap"), None, Some("headset"));
+        assert!(danger_auto.has_loopback_risk);
+
+        // Monitor accidentally pointed at VB-CABLE
+        let mon_warn = is_loopback_risk(&devices, Some("mic-usb"), Some("vb-ren"), Some("vb-ren"));
+        assert!(!mon_warn.has_loopback_risk);
+        assert!(mon_warn.monitor_is_vbcable);
+    }
+}
+

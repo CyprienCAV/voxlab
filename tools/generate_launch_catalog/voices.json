@@ -185,11 +185,11 @@
           "id": "eq_giant",
           "enabled": true,
           "type": "eq_bandpass",
-          "lowCutHz": 55.0,
-          "highCutHz": 9500.0,
-          "midFreqHz": 180.0,
-          "midGainDb": 4.5,
-          "resonance": 0.95
+          "lowCutHz": 105.0,
+          "highCutHz": 8200.0,
+          "midFreqHz": 2150.0,
+          "midGainDb": 3.2,
+          "resonance": 1.0
         },
         {
           "id": "conv_giant",
@@ -197,7 +197,7 @@
           "type": "convolver",
           "irPreset": "large_hall",
           "irFile": null,
-          "wet": 0.34
+          "wet": 0.22
         }
       ],
       "macros": [
@@ -213,10 +213,10 @@
         {
           "id": "m_presence",
           "label": "Résonance Impériale",
-          "value": 0.45,
+          "value": 0.40,
           "targets": [
-            { "nodeId": "conv_giant", "param": "wet", "min": 0.10, "max": 0.65 },
-            { "nodeId": "harm_giant", "param": "voice1Mix", "min": 0.08, "max": 0.55 }
+            { "nodeId": "conv_giant", "param": "wet", "min": 0.06, "max": 0.48 },
+            { "nodeId": "harm_giant", "param": "voice1Mix", "min": 0.08, "max": 0.48 }
           ]
         }
       ]
@@ -226,8 +226,8 @@
       "version": "1.0.0",
       "nameFr": "Entité Démoniaque",
       "nameEn": "Demonic Entity",
-      "descriptionFr": "Voix infernale grave à double harmonisation (-12/-5 st), modulateur en anneau sinusoïdal, saturation sombre et cathédrale.",
-      "descriptionEn": "Infernal boss voice layering dual sub-harmonization (-12/-5 st), sine ring modulation, dark grit, and cathedral convolution.",
+      "descriptionFr": "Voix infernale grave à double harmonisation (-12/-5 st), modulateur en anneau sinusoïdal, coupe-bas clair et cathédrale maîtrisée.",
+      "descriptionEn": "Infernal boss voice layering dual sub-harmonization (-12/-5 st), sine ring modulation, clean low-cut, and tight cathedral convolution.",
       "author": "VOXLAB",
       "category": "boss",
       "tags": ["boss", "demon", "monstre", "fantasy", "rp"],
@@ -239,8 +239,8 @@
           "id": "pf_demon",
           "enabled": true,
           "type": "pitch_formant",
-          "pitchSemitones": -6.5,
-          "formantSemitones": -4.2,
+          "pitchSemitones": -6.0,
+          "formantSemitones": -3.8,
           "preserveFormants": true,
           "mix": 1.0
         },
@@ -249,26 +249,36 @@
           "enabled": true,
           "type": "harmonizer",
           "voice1Semitones": -12.0,
-          "voice1Mix": 0.46,
+          "voice1Mix": 0.36,
           "voice2Semitones": -5.0,
-          "voice2Mix": 0.28,
-          "dryMix": 0.88
+          "voice2Mix": 0.22,
+          "dryMix": 0.94
         },
         {
           "id": "ring_demon",
           "enabled": true,
           "type": "ring_mod",
-          "freqHz": 38.0,
+          "freqHz": 42.0,
           "waveform": "sine",
-          "mix": 0.15
+          "mix": 0.12
         },
         {
           "id": "sat_demon",
           "enabled": true,
           "type": "saturation",
-          "drive": 0.28,
-          "tone": 0.32,
+          "drive": 0.24,
+          "tone": 0.45,
           "outputGainDb": -1.0
+        },
+        {
+          "id": "eq_demon_clear",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 115.0,
+          "highCutHz": 7200.0,
+          "midFreqHz": 2350.0,
+          "midGainDb": 3.8,
+          "resonance": 1.05
         },
         {
           "id": "conv_demon",
@@ -276,34 +286,34 @@
           "type": "convolver",
           "irPreset": "large_hall",
           "irFile": null,
-          "wet": 0.38
+          "wet": 0.22
         }
       ],
       "macros": [
         {
           "id": "m_depth",
           "label": "Profondeur Abyssale",
-          "value": 0.55,
+          "value": 0.50,
           "targets": [
-            { "nodeId": "pf_demon", "param": "pitchSemitones", "min": -2.5, "max": -10.5 },
-            { "nodeId": "pf_demon", "param": "formantSemitones", "min": -1.5, "max": -7.0 }
+            { "nodeId": "pf_demon", "param": "pitchSemitones", "min": -2.5, "max": -10.0 },
+            { "nodeId": "pf_demon", "param": "formantSemitones", "min": -1.5, "max": -6.5 }
           ]
         },
         {
           "id": "m_choir",
           "label": "Chœur Infernal",
-          "value": 0.50,
+          "value": 0.45,
           "targets": [
-            { "nodeId": "harm_demon", "param": "voice1Mix", "min": 0.12, "max": 0.80 },
-            { "nodeId": "ring_demon", "param": "mix", "min": 0.0, "max": 0.32 }
+            { "nodeId": "harm_demon", "param": "voice1Mix", "min": 0.12, "max": 0.68 },
+            { "nodeId": "ring_demon", "param": "mix", "min": 0.0, "max": 0.28 }
           ]
         },
         {
           "id": "m_cathedral",
           "label": "Cathédrale",
-          "value": 0.45,
+          "value": 0.35,
           "targets": [
-            { "nodeId": "conv_demon", "param": "wet", "min": 0.10, "max": 0.72 }
+            { "nodeId": "conv_demon", "param": "wet", "min": 0.06, "max": 0.48 }
           ]
         }
       ]
@@ -313,8 +323,8 @@
       "version": "1.0.0",
       "nameFr": "Cyborg / Pacifista",
       "nameEn": "Cyborg / Pacifista",
-      "descriptionFr": "Synthèse robotique par Vocoder 14 bandes, Bitcrusher numérique, résonance de casque fermé et transition glitch 80 ms.",
-      "descriptionEn": "Robotic synthesis driven by a 14-band Vocoder, digital Bitcrusher, enclosed helmet acoustics, and 80 ms glitch transition.",
+      "descriptionFr": "Synthèse robotique nette par Vocoder 14 bandes, Bitcrusher numérique, présence médium-aiguë, casque sec et transition glitch 80 ms.",
+      "descriptionEn": "Crisp robotic synthesis driven by a 14-band Vocoder, digital Bitcrusher, upper-mid clarity, dry helmet acoustics, and 80 ms glitch transition.",
       "author": "VOXLAB",
       "category": "scifi",
       "tags": ["scifi", "cyborg", "robot", "glitch", "gaming"],
@@ -326,16 +336,26 @@
           "id": "voc_cyb",
           "enabled": true,
           "type": "vocoder",
-          "carrierHz": 110.0,
-          "mix": 0.84
+          "carrierHz": 112.0,
+          "mix": 0.80
         },
         {
           "id": "crush_cyb",
           "enabled": true,
           "type": "bitcrusher",
           "downsample": 2,
-          "bits": 10.0,
-          "mix": 0.38
+          "bits": 10.5,
+          "mix": 0.34
+        },
+        {
+          "id": "eq_cyb",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 160.0,
+          "highCutHz": 6400.0,
+          "midFreqHz": 2450.0,
+          "midGainDb": 3.5,
+          "resonance": 1.15
         },
         {
           "id": "conv_cyb",
@@ -343,7 +363,7 @@
           "type": "convolver",
           "irPreset": "helmet",
           "irFile": null,
-          "wet": 0.46
+          "wet": 0.34
         }
       ],
       "macros": [
@@ -359,18 +379,18 @@
         {
           "id": "m_glitch",
           "label": "Glitch Numérique",
-          "value": 0.42,
+          "value": 0.38,
           "targets": [
-            { "nodeId": "crush_cyb", "param": "mix", "min": 0.0, "max": 0.82 },
-            { "nodeId": "crush_cyb", "param": "bits", "min": 14.0, "max": 5.0 }
+            { "nodeId": "crush_cyb", "param": "mix", "min": 0.0, "max": 0.72 },
+            { "nodeId": "crush_cyb", "param": "bits", "min": 14.0, "max": 5.5 }
           ]
         },
         {
           "id": "m_armor",
           "label": "Blindage Casque",
-          "value": 0.48,
+          "value": 0.40,
           "targets": [
-            { "nodeId": "conv_cyb", "param": "wet", "min": 0.15, "max": 0.85 }
+            { "nodeId": "conv_cyb", "param": "wet", "min": 0.10, "max": 0.72 }
           ]
         }
       ]
@@ -380,8 +400,8 @@
       "version": "1.0.0",
       "nameFr": "Spectre / Âme Errante",
       "nameEn": "Wraith / Wandering Soul",
-      "descriptionFr": "Voix fantomatique éthérée sculptée par formants creusés, chorus lent, écho diffus et longue queue de réverbération.",
-      "descriptionEn": "Ethereal ghostly presence combining hollow formant sculpting, slow chorus drift, diffuse echo trails, and deep reverb.",
+      "descriptionFr": "Voix fantomatique éthérée mais lisible en vocal : formants creusés, chorus lent, écho discret et réverbération courte calibrée.",
+      "descriptionEn": "Ethereal yet legible ghostly voice combining hollow formant sculpting, slow chorus drift, tight echo, and calibrated short reverb.",
       "author": "VOXLAB",
       "category": "ambiance",
       "tags": ["ambiance", "spectre", "fantome", "horreur", "rp"],
@@ -394,9 +414,19 @@
           "enabled": true,
           "type": "pitch_formant",
           "pitchSemitones": 2.0,
-          "formantSemitones": -3.2,
+          "formantSemitones": -3.0,
           "preserveFormants": true,
           "mix": 0.92
+        },
+        {
+          "id": "eq_spec",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 180.0,
+          "highCutHz": 8500.0,
+          "midFreqHz": 2600.0,
+          "midGainDb": 3.0,
+          "resonance": 0.95
         },
         {
           "id": "mod_spec",
@@ -404,35 +434,35 @@
           "type": "modulation",
           "mode": "chorus",
           "rateHz": 0.75,
-          "depth": 0.68,
-          "mix": 0.52
+          "depth": 0.58,
+          "mix": 0.42
         },
         {
           "id": "echo_spec",
           "enabled": true,
           "type": "echo",
-          "delayMs": 310.0,
-          "feedback": 0.44,
-          "toneHz": 3200.0,
-          "mix": 0.34
+          "delayMs": 240.0,
+          "feedback": 0.30,
+          "toneHz": 3400.0,
+          "mix": 0.22
         },
         {
           "id": "rev_spec",
           "enabled": true,
           "type": "reverb",
-          "roomSize": 0.86,
-          "damping": 0.38,
-          "wet": 0.56
+          "roomSize": 0.62,
+          "damping": 0.52,
+          "wet": 0.32
         }
       ],
       "macros": [
         {
           "id": "m_ethereal",
           "label": "Présence Éthérée",
-          "value": 0.58,
+          "value": 0.45,
           "targets": [
-            { "nodeId": "rev_spec", "param": "wet", "min": 0.20, "max": 0.85 },
-            { "nodeId": "echo_spec", "param": "mix", "min": 0.10, "max": 0.60 }
+            { "nodeId": "rev_spec", "param": "wet", "min": 0.12, "max": 0.60 },
+            { "nodeId": "echo_spec", "param": "mix", "min": 0.05, "max": 0.42 }
           ]
         },
         {
@@ -804,8 +834,8 @@
           "id": "pf_abyss",
           "enabled": true,
           "type": "pitch_formant",
-          "pitchSemitones": -7.5,
-          "formantSemitones": -6.2,
+          "pitchSemitones": -7.0,
+          "formantSemitones": -5.5,
           "preserveFormants": true,
           "mix": 1.0
         },
@@ -813,54 +843,64 @@
           "id": "ring_abyss",
           "enabled": true,
           "type": "ring_mod",
-          "freqHz": 29.0,
+          "freqHz": 32.0,
           "waveform": "triangle",
-          "mix": 0.28
+          "mix": 0.22
         },
         {
           "id": "mod_abyss",
           "enabled": true,
           "type": "modulation",
           "mode": "flanger",
-          "rateHz": 0.45,
-          "depth": 0.72,
-          "mix": 0.45
+          "rateHz": 0.48,
+          "depth": 0.62,
+          "mix": 0.36
+        },
+        {
+          "id": "eq_abyss",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 120.0,
+          "highCutHz": 6800.0,
+          "midFreqHz": 2100.0,
+          "midGainDb": 3.5,
+          "resonance": 1.05
         },
         {
           "id": "echo_abyss",
           "enabled": true,
           "type": "echo",
-          "delayMs": 260.0,
-          "feedback": 0.42,
-          "toneHz": 1900.0,
-          "mix": 0.30
+          "delayMs": 220.0,
+          "feedback": 0.28,
+          "toneHz": 2200.0,
+          "mix": 0.20
         },
         {
           "id": "rev_abyss",
           "enabled": true,
           "type": "reverb",
-          "roomSize": 0.78,
-          "damping": 0.55,
-          "wet": 0.38
+          "roomSize": 0.58,
+          "damping": 0.62,
+          "wet": 0.24
         }
       ],
       "macros": [
         {
           "id": "m_mass",
           "label": "Masse Abyssale",
-          "value": 0.58,
+          "value": 0.55,
           "targets": [
-            { "nodeId": "pf_abyss", "param": "pitchSemitones", "min": -3.5, "max": -11.5 },
-            { "nodeId": "pf_abyss", "param": "formantSemitones", "min": -2.5, "max": -9.0 }
+            { "nodeId": "pf_abyss", "param": "pitchSemitones", "min": -3.5, "max": -10.5 },
+            { "nodeId": "pf_abyss", "param": "formantSemitones", "min": -2.5, "max": -8.0 }
           ]
         },
         {
           "id": "m_submerged",
           "label": "Ondulation Sous-Marine",
-          "value": 0.52,
+          "value": 0.45,
           "targets": [
-            { "nodeId": "mod_abyss", "param": "mix", "min": 0.15, "max": 0.80 },
-            { "nodeId": "ring_abyss", "param": "mix", "min": 0.08, "max": 0.52 }
+            { "nodeId": "mod_abyss", "param": "mix", "min": 0.12, "max": 0.68 },
+            { "nodeId": "ring_abyss", "param": "mix", "min": 0.06, "max": 0.42 }
           ]
         }
       ]
@@ -870,8 +910,8 @@
       "version": "1.0.0",
       "nameFr": "Caverne / Cachot",
       "nameEn": "Cavern / Dungeon",
-      "descriptionFr": "Acoustique souterraine minérale mêlant convolution de grotte, réflexions lointaines amorties et ampleur de cachot.",
-      "descriptionEn": "Subterranean stone acoustics blending procedural cave convolution IR, damped long reflections, and deep dungeon space.",
+      "descriptionFr": "Acoustique souterraine minérale calibrée pour rester lisible en vocal : convolution de grotte sèche, réflexions courtes et bas propre.",
+      "descriptionEn": "Subterranean stone acoustics tuned for voice chat clarity: controlled cave convolution IR, damped short reflections, and tight low-end.",
       "author": "VOXLAB",
       "category": "ambiance",
       "tags": ["ambiance", "caverne", "donjon", "cachot", "rp"],
@@ -883,11 +923,11 @@
           "id": "eq_cave",
           "enabled": true,
           "type": "eq_bandpass",
-          "lowCutHz": 95.0,
-          "highCutHz": 8200.0,
-          "midFreqHz": 340.0,
+          "lowCutHz": 140.0,
+          "highCutHz": 7800.0,
+          "midFreqHz": 2200.0,
           "midGainDb": 2.5,
-          "resonance": 1.0
+          "resonance": 0.95
         },
         {
           "id": "conv_cave",
@@ -895,43 +935,43 @@
           "type": "convolver",
           "irPreset": "cave",
           "irFile": null,
-          "wet": 0.62
+          "wet": 0.40
         },
         {
           "id": "echo_cave",
           "enabled": true,
           "type": "echo",
-          "delayMs": 390.0,
-          "feedback": 0.38,
-          "toneHz": 2600.0,
-          "mix": 0.28
+          "delayMs": 280.0,
+          "feedback": 0.24,
+          "toneHz": 2800.0,
+          "mix": 0.18
         },
         {
           "id": "rev_cave",
           "enabled": true,
           "type": "reverb",
-          "roomSize": 0.82,
-          "damping": 0.48,
-          "wet": 0.42
+          "roomSize": 0.60,
+          "damping": 0.58,
+          "wet": 0.24
         }
       ],
       "macros": [
         {
           "id": "m_depth",
           "label": "Profondeur Rocheuse",
-          "value": 0.60,
+          "value": 0.48,
           "targets": [
-            { "nodeId": "conv_cave", "param": "wet", "min": 0.25, "max": 0.90 },
-            { "nodeId": "rev_cave", "param": "wet", "min": 0.15, "max": 0.72 }
+            { "nodeId": "conv_cave", "param": "wet", "min": 0.16, "max": 0.72 },
+            { "nodeId": "rev_cave", "param": "wet", "min": 0.08, "max": 0.52 }
           ]
         },
         {
           "id": "m_echo",
           "label": "Écho Souterrain",
-          "value": 0.45,
+          "value": 0.35,
           "targets": [
-            { "nodeId": "echo_cave", "param": "mix", "min": 0.05, "max": 0.58 },
-            { "nodeId": "echo_cave", "param": "feedback", "min": 0.12, "max": 0.68 }
+            { "nodeId": "echo_cave", "param": "mix", "min": 0.04, "max": 0.42 },
+            { "nodeId": "echo_cave", "param": "feedback", "min": 0.10, "max": 0.48 }
           ]
         }
       ]
@@ -941,8 +981,8 @@
       "version": "1.0.0",
       "nameFr": "Narrateur Événement",
       "nameEn": "Event Narrator",
-      "descriptionFr": "Chaleur broadcast de studio taillée pour l'animation RP : grave velouté, saturation harmonique subtile et salle discrète.",
-      "descriptionEn": "Warm studio broadcast polish tailored for RP game masters: rich low-end intimacy, subtle harmonic glow, and gentle room depth.",
+      "descriptionFr": "Chaleur broadcast de studio taillée pour l'animation RP : coupe-bas propre, saturation harmonique subtile et salle discrète.",
+      "descriptionEn": "Warm studio broadcast polish tailored for RP game masters: tight low-end, subtle harmonic glow, and discreet room depth.",
       "author": "VOXLAB",
       "category": "human",
       "tags": ["humain", "narrateur", "mj", "broadcast", "animation"],
@@ -963,10 +1003,10 @@
           "id": "eq_narr",
           "enabled": true,
           "type": "eq_bandpass",
-          "lowCutHz": 70.0,
-          "highCutHz": 14500.0,
-          "midFreqHz": 210.0,
-          "midGainDb": 3.8,
+          "lowCutHz": 100.0,
+          "highCutHz": 12500.0,
+          "midFreqHz": 240.0,
+          "midGainDb": 2.8,
           "resonance": 0.8
         },
         {
@@ -981,9 +1021,9 @@
           "id": "rev_narr",
           "enabled": true,
           "type": "reverb",
-          "roomSize": 0.34,
-          "damping": 0.62,
-          "wet": 0.14
+          "roomSize": 0.28,
+          "damping": 0.68,
+          "wet": 0.09
         }
       ],
       "macros": [
