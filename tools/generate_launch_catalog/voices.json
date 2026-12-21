@@ -1,0 +1,1091 @@
+{
+  "schemaVersion": 1,
+  "baseDownloadUrl": "https://raw.githubusercontent.com/CyprienCAV/voxlab-catalog/main/packs",
+  "voices": [
+    {
+      "id": "escargophone-marine",
+      "version": "1.0.0",
+      "nameFr": "Escargophone Marine",
+      "nameEn": "Marine Transponder Snail",
+      "descriptionFr": "Transmission radio analogique chaude avec boîtier miniature, saturation douce et grésillement vocal organique.",
+      "descriptionEn": "Warm analog radio transmission featuring a miniature transducer IR, gentle overdrive, and organic receiver crackle.",
+      "author": "VOXLAB",
+      "category": "radio",
+      "tags": ["radio", "rp", "escargophone", "marine", "retro"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "crossfade",
+      "nodes": [
+        {
+          "id": "eq_esc",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 420.0,
+          "highCutHz": 3100.0,
+          "midFreqHz": 1480.0,
+          "midGainDb": 5.5,
+          "resonance": 1.55
+        },
+        {
+          "id": "sat_esc",
+          "enabled": true,
+          "type": "saturation",
+          "drive": 0.36,
+          "tone": 0.55,
+          "outputGainDb": -1.5
+        },
+        {
+          "id": "conv_esc",
+          "enabled": true,
+          "type": "convolver",
+          "irPreset": "tiny_speaker",
+          "irFile": null,
+          "wet": 0.58
+        },
+        {
+          "id": "trig_esc",
+          "enabled": true,
+          "type": "vocal_trigger",
+          "mode": "den_den_static",
+          "thresholdDb": -38.0,
+          "releaseMs": 185.0,
+          "sfxGainDb": -14.0,
+          "startSfxFile": null,
+          "endSfxFile": null
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_static",
+          "label": "Grésillement",
+          "value": 0.52,
+          "targets": [
+            { "nodeId": "trig_esc", "param": "sfxGainDb", "min": -28.0, "max": -6.0 },
+            { "nodeId": "sat_esc", "param": "drive", "min": 0.14, "max": 0.70 }
+          ]
+        },
+        {
+          "id": "m_speaker",
+          "label": "Boîtier Escargophone",
+          "value": 0.58,
+          "targets": [
+            { "nodeId": "conv_esc", "param": "wet", "min": 0.20, "max": 0.90 },
+            { "nodeId": "eq_esc", "param": "midGainDb", "min": 1.5, "max": 10.0 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "radio-qg-tactique",
+      "version": "1.0.0",
+      "nameFr": "Radio QG Tactique",
+      "nameEn": "Tactical HQ Radio",
+      "descriptionFr": "Communication VHF militaire bande étroite avec squelch d'ouverture/fermeture net et légère granulation numérique.",
+      "descriptionEn": "Narrowband military VHF comms with crisp push-to-talk squelch bursts and subtle digital grit.",
+      "author": "VOXLAB",
+      "category": "radio",
+      "tags": ["radio", "milsim", "tactique", "squad", "rp"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "crossfade",
+      "nodes": [
+        {
+          "id": "eq_hq",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 520.0,
+          "highCutHz": 2750.0,
+          "midFreqHz": 1820.0,
+          "midGainDb": 7.0,
+          "resonance": 2.1
+        },
+        {
+          "id": "sat_hq",
+          "enabled": true,
+          "type": "saturation",
+          "drive": 0.48,
+          "tone": 0.72,
+          "outputGainDb": -2.0
+        },
+        {
+          "id": "crush_hq",
+          "enabled": true,
+          "type": "bitcrusher",
+          "downsample": 2,
+          "bits": 11.0,
+          "mix": 0.18
+        },
+        {
+          "id": "trig_hq",
+          "enabled": true,
+          "type": "vocal_trigger",
+          "mode": "radio_squelch",
+          "thresholdDb": -36.0,
+          "releaseMs": 140.0,
+          "sfxGainDb": -13.0,
+          "startSfxFile": null,
+          "endSfxFile": null
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_squelch",
+          "label": "Squelch VHF",
+          "value": 0.55,
+          "targets": [
+            { "nodeId": "trig_hq", "param": "sfxGainDb", "min": -26.0, "max": -6.0 },
+            { "nodeId": "trig_hq", "param": "releaseMs", "min": 90.0, "max": 280.0 }
+          ]
+        },
+        {
+          "id": "m_interference",
+          "label": "Interférence Signal",
+          "value": 0.35,
+          "targets": [
+            { "nodeId": "sat_hq", "param": "drive", "min": 0.22, "max": 0.78 },
+            { "nodeId": "crush_hq", "param": "mix", "min": 0.0, "max": 0.48 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "geant-empereur",
+      "version": "1.0.0",
+      "nameFr": "Géant / Empereur",
+      "nameEn": "Giant / Emperor",
+      "descriptionFr": "Timbre colossal et impérial mêlant descente de formants profonde, sous-octave maîtrisée et acoustique de grande salle.",
+      "descriptionEn": "Monumental commanding timber combining deep formant weight, controlled sub-octave reinforcement, and grand hall acoustics.",
+      "author": "VOXLAB",
+      "category": "boss",
+      "tags": ["boss", "geant", "empereur", "titan", "rp"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "crossfade",
+      "nodes": [
+        {
+          "id": "pf_giant",
+          "enabled": true,
+          "type": "pitch_formant",
+          "pitchSemitones": -5.0,
+          "formantSemitones": -5.5,
+          "preserveFormants": true,
+          "mix": 1.0
+        },
+        {
+          "id": "harm_giant",
+          "enabled": true,
+          "type": "harmonizer",
+          "voice1Semitones": -12.0,
+          "voice1Mix": 0.28,
+          "voice2Semitones": -7.0,
+          "voice2Mix": 0.12,
+          "dryMix": 0.95
+        },
+        {
+          "id": "eq_giant",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 55.0,
+          "highCutHz": 9500.0,
+          "midFreqHz": 180.0,
+          "midGainDb": 4.5,
+          "resonance": 0.95
+        },
+        {
+          "id": "conv_giant",
+          "enabled": true,
+          "type": "convolver",
+          "irPreset": "large_hall",
+          "irFile": null,
+          "wet": 0.34
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_stature",
+          "label": "Stature Colossale",
+          "value": 0.55,
+          "targets": [
+            { "nodeId": "pf_giant", "param": "pitchSemitones", "min": -2.0, "max": -8.5 },
+            { "nodeId": "pf_giant", "param": "formantSemitones", "min": -2.5, "max": -8.5 }
+          ]
+        },
+        {
+          "id": "m_presence",
+          "label": "Résonance Impériale",
+          "value": 0.45,
+          "targets": [
+            { "nodeId": "conv_giant", "param": "wet", "min": 0.10, "max": 0.65 },
+            { "nodeId": "harm_giant", "param": "voice1Mix", "min": 0.08, "max": 0.55 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "entite-demoniaque",
+      "version": "1.0.0",
+      "nameFr": "Entité Démoniaque",
+      "nameEn": "Demonic Entity",
+      "descriptionFr": "Voix infernale grave à double harmonisation (-12/-5 st), modulateur en anneau sinusoïdal, saturation sombre et cathédrale.",
+      "descriptionEn": "Infernal boss voice layering dual sub-harmonization (-12/-5 st), sine ring modulation, dark grit, and cathedral convolution.",
+      "author": "VOXLAB",
+      "category": "boss",
+      "tags": ["boss", "demon", "monstre", "fantasy", "rp"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "crossfade",
+      "nodes": [
+        {
+          "id": "pf_demon",
+          "enabled": true,
+          "type": "pitch_formant",
+          "pitchSemitones": -6.5,
+          "formantSemitones": -4.2,
+          "preserveFormants": true,
+          "mix": 1.0
+        },
+        {
+          "id": "harm_demon",
+          "enabled": true,
+          "type": "harmonizer",
+          "voice1Semitones": -12.0,
+          "voice1Mix": 0.46,
+          "voice2Semitones": -5.0,
+          "voice2Mix": 0.28,
+          "dryMix": 0.88
+        },
+        {
+          "id": "ring_demon",
+          "enabled": true,
+          "type": "ring_mod",
+          "freqHz": 38.0,
+          "waveform": "sine",
+          "mix": 0.15
+        },
+        {
+          "id": "sat_demon",
+          "enabled": true,
+          "type": "saturation",
+          "drive": 0.28,
+          "tone": 0.32,
+          "outputGainDb": -1.0
+        },
+        {
+          "id": "conv_demon",
+          "enabled": true,
+          "type": "convolver",
+          "irPreset": "large_hall",
+          "irFile": null,
+          "wet": 0.38
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_depth",
+          "label": "Profondeur Abyssale",
+          "value": 0.55,
+          "targets": [
+            { "nodeId": "pf_demon", "param": "pitchSemitones", "min": -2.5, "max": -10.5 },
+            { "nodeId": "pf_demon", "param": "formantSemitones", "min": -1.5, "max": -7.0 }
+          ]
+        },
+        {
+          "id": "m_choir",
+          "label": "Chœur Infernal",
+          "value": 0.50,
+          "targets": [
+            { "nodeId": "harm_demon", "param": "voice1Mix", "min": 0.12, "max": 0.80 },
+            { "nodeId": "ring_demon", "param": "mix", "min": 0.0, "max": 0.32 }
+          ]
+        },
+        {
+          "id": "m_cathedral",
+          "label": "Cathédrale",
+          "value": 0.45,
+          "targets": [
+            { "nodeId": "conv_demon", "param": "wet", "min": 0.10, "max": 0.72 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cyborg-pacifista",
+      "version": "1.0.0",
+      "nameFr": "Cyborg / Pacifista",
+      "nameEn": "Cyborg / Pacifista",
+      "descriptionFr": "Synthèse robotique par Vocoder 14 bandes, Bitcrusher numérique, résonance de casque fermé et transition glitch 80 ms.",
+      "descriptionEn": "Robotic synthesis driven by a 14-band Vocoder, digital Bitcrusher, enclosed helmet acoustics, and 80 ms glitch transition.",
+      "author": "VOXLAB",
+      "category": "scifi",
+      "tags": ["scifi", "cyborg", "robot", "glitch", "gaming"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "glitch_burst",
+      "nodes": [
+        {
+          "id": "voc_cyb",
+          "enabled": true,
+          "type": "vocoder",
+          "carrierHz": 110.0,
+          "mix": 0.84
+        },
+        {
+          "id": "crush_cyb",
+          "enabled": true,
+          "type": "bitcrusher",
+          "downsample": 2,
+          "bits": 10.0,
+          "mix": 0.38
+        },
+        {
+          "id": "conv_cyb",
+          "enabled": true,
+          "type": "convolver",
+          "irPreset": "helmet",
+          "irFile": null,
+          "wet": 0.46
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_synth",
+          "label": "Synthèse Robot",
+          "value": 0.50,
+          "targets": [
+            { "nodeId": "voc_cyb", "param": "carrierHz", "min": 72.0, "max": 165.0 },
+            { "nodeId": "voc_cyb", "param": "mix", "min": 0.45, "max": 1.0 }
+          ]
+        },
+        {
+          "id": "m_glitch",
+          "label": "Glitch Numérique",
+          "value": 0.42,
+          "targets": [
+            { "nodeId": "crush_cyb", "param": "mix", "min": 0.0, "max": 0.82 },
+            { "nodeId": "crush_cyb", "param": "bits", "min": 14.0, "max": 5.0 }
+          ]
+        },
+        {
+          "id": "m_armor",
+          "label": "Blindage Casque",
+          "value": 0.48,
+          "targets": [
+            { "nodeId": "conv_cyb", "param": "wet", "min": 0.15, "max": 0.85 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spectre-ame",
+      "version": "1.0.0",
+      "nameFr": "Spectre / Âme Errante",
+      "nameEn": "Wraith / Wandering Soul",
+      "descriptionFr": "Voix fantomatique éthérée sculptée par formants creusés, chorus lent, écho diffus et longue queue de réverbération.",
+      "descriptionEn": "Ethereal ghostly presence combining hollow formant sculpting, slow chorus drift, diffuse echo trails, and deep reverb.",
+      "author": "VOXLAB",
+      "category": "ambiance",
+      "tags": ["ambiance", "spectre", "fantome", "horreur", "rp"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "crossfade",
+      "nodes": [
+        {
+          "id": "pf_spec",
+          "enabled": true,
+          "type": "pitch_formant",
+          "pitchSemitones": 2.0,
+          "formantSemitones": -3.2,
+          "preserveFormants": true,
+          "mix": 0.92
+        },
+        {
+          "id": "mod_spec",
+          "enabled": true,
+          "type": "modulation",
+          "mode": "chorus",
+          "rateHz": 0.75,
+          "depth": 0.68,
+          "mix": 0.52
+        },
+        {
+          "id": "echo_spec",
+          "enabled": true,
+          "type": "echo",
+          "delayMs": 310.0,
+          "feedback": 0.44,
+          "toneHz": 3200.0,
+          "mix": 0.34
+        },
+        {
+          "id": "rev_spec",
+          "enabled": true,
+          "type": "reverb",
+          "roomSize": 0.86,
+          "damping": 0.38,
+          "wet": 0.56
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_ethereal",
+          "label": "Présence Éthérée",
+          "value": 0.58,
+          "targets": [
+            { "nodeId": "rev_spec", "param": "wet", "min": 0.20, "max": 0.85 },
+            { "nodeId": "echo_spec", "param": "mix", "min": 0.10, "max": 0.60 }
+          ]
+        },
+        {
+          "id": "m_drift",
+          "label": "Flottement Spectral",
+          "value": 0.50,
+          "targets": [
+            { "nodeId": "mod_spec", "param": "depth", "min": 0.25, "max": 0.95 },
+            { "nodeId": "pf_spec", "param": "formantSemitones", "min": -1.0, "max": -5.5 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vieux-sage",
+      "version": "1.0.0",
+      "nameFr": "Vieux Sage",
+      "nameEn": "Old Sage",
+      "descriptionFr": "Patine vocale posée et chaleureuse obtenue par abaissement subtil des formants, grain doux et léger trémolo naturel.",
+      "descriptionEn": "Weathered, calm vocal character crafted through subtle formant patina, warm saturation, and gentle natural vibrato.",
+      "author": "VOXLAB",
+      "category": "human",
+      "tags": ["humain", "sage", "personnage", "narratif", "rp"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "crossfade",
+      "nodes": [
+        {
+          "id": "pf_sage",
+          "enabled": true,
+          "type": "pitch_formant",
+          "pitchSemitones": -1.8,
+          "formantSemitones": -2.4,
+          "preserveFormants": true,
+          "mix": 1.0
+        },
+        {
+          "id": "eq_sage",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 110.0,
+          "highCutHz": 7200.0,
+          "midFreqHz": 520.0,
+          "midGainDb": 3.2,
+          "resonance": 1.1
+        },
+        {
+          "id": "sat_sage",
+          "enabled": true,
+          "type": "saturation",
+          "drive": 0.22,
+          "tone": 0.40,
+          "outputGainDb": -0.5
+        },
+        {
+          "id": "mod_sage",
+          "enabled": true,
+          "type": "modulation",
+          "mode": "tremolo",
+          "rateHz": 5.4,
+          "depth": 0.16,
+          "mix": 0.30
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_patina",
+          "label": "Patine Vocale",
+          "value": 0.48,
+          "targets": [
+            { "nodeId": "pf_sage", "param": "formantSemitones", "min": -1.0, "max": -4.2 },
+            { "nodeId": "sat_sage", "param": "drive", "min": 0.08, "max": 0.42 }
+          ]
+        },
+        {
+          "id": "m_tremor",
+          "label": "Chevrotement",
+          "value": 0.32,
+          "targets": [
+            { "nodeId": "mod_sage", "param": "depth", "min": 0.0, "max": 0.42 },
+            { "nodeId": "mod_sage", "param": "mix", "min": 0.0, "max": 0.65 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mousse-enfant",
+      "version": "1.0.0",
+      "nameFr": "Mousse / Enfant",
+      "nameEn": "Cabin Boy / Child",
+      "descriptionFr": "Tessiture jeune et vive via élévation naturelle du pitch et des formants Signalsmith avec clarté médium-aiguë.",
+      "descriptionEn": "Youthful, bright vocal scaling powered by natural Signalsmith pitch and formant elevation with crisp upper-mid presence.",
+      "author": "VOXLAB",
+      "category": "human",
+      "tags": ["humain", "jeune", "mousse", "personnage", "rp"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "crossfade",
+      "nodes": [
+        {
+          "id": "pf_youth",
+          "enabled": true,
+          "type": "pitch_formant",
+          "pitchSemitones": 4.5,
+          "formantSemitones": 4.2,
+          "preserveFormants": true,
+          "mix": 1.0
+        },
+        {
+          "id": "eq_youth",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 160.0,
+          "highCutHz": 11500.0,
+          "midFreqHz": 2600.0,
+          "midGainDb": 3.0,
+          "resonance": 0.9
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_age",
+          "label": "Âge / Tessiture",
+          "value": 0.50,
+          "targets": [
+            { "nodeId": "pf_youth", "param": "pitchSemitones", "min": 2.0, "max": 7.5 },
+            { "nodeId": "pf_youth", "param": "formantSemitones", "min": 2.0, "max": 6.5 }
+          ]
+        },
+        {
+          "id": "m_brightness",
+          "label": "Clarté Juvénile",
+          "value": 0.45,
+          "targets": [
+            { "nodeId": "eq_youth", "param": "midGainDb", "min": 0.0, "max": 6.5 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "voix-feminine-dsp",
+      "version": "1.0.0",
+      "nameFr": "Voix Féminine DSP",
+      "nameEn": "Feminine DSP Voice",
+      "descriptionFr": "Transposition spectrale équilibrée par Signalsmith Stretch avec réglages séparés de hauteur, formants et air studio.",
+      "descriptionEn": "Balanced spectral transposition with Signalsmith Stretch exposing independent pitch, formant timbre, and airy presence controls.",
+      "author": "VOXLAB",
+      "category": "human",
+      "tags": ["humain", "feminin", "formants", "studio", "rp"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "crossfade",
+      "nodes": [
+        {
+          "id": "pf_fem",
+          "enabled": true,
+          "type": "pitch_formant",
+          "pitchSemitones": 4.2,
+          "formantSemitones": 3.6,
+          "preserveFormants": true,
+          "mix": 1.0
+        },
+        {
+          "id": "eq_fem",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 145.0,
+          "highCutHz": 13500.0,
+          "midFreqHz": 3100.0,
+          "midGainDb": 2.8,
+          "resonance": 0.85
+        },
+        {
+          "id": "rev_fem",
+          "enabled": true,
+          "type": "reverb",
+          "roomSize": 0.22,
+          "damping": 0.65,
+          "wet": 0.08
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_pitch",
+          "label": "Hauteur",
+          "value": 0.45,
+          "targets": [
+            { "nodeId": "pf_fem", "param": "pitchSemitones", "min": 1.5, "max": 7.5 }
+          ]
+        },
+        {
+          "id": "m_formants",
+          "label": "Timbre Formants",
+          "value": 0.47,
+          "targets": [
+            { "nodeId": "pf_fem", "param": "formantSemitones", "min": 1.5, "max": 6.0 }
+          ]
+        },
+        {
+          "id": "m_air",
+          "label": "Air / Présence",
+          "value": 0.40,
+          "targets": [
+            { "nodeId": "eq_fem", "param": "midGainDb", "min": 0.0, "max": 6.0 },
+            { "nodeId": "rev_fem", "param": "wet", "min": 0.0, "max": 0.22 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "megaphone-port",
+      "version": "1.0.0",
+      "nameFr": "Mégaphone de Port",
+      "nameEn": "Harbor Megaphone",
+      "descriptionFr": "Projection de porte-voix métallique par convolution IR, saturation médium énergique et court écho de quai.",
+      "descriptionEn": "Metallic bullhorn projection using megaphone convolution IR, punchy midrange overdrive, and crisp harbor slapback echo.",
+      "author": "VOXLAB",
+      "category": "radio",
+      "tags": ["radio", "megaphone", "scene", "annonce", "rp"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "crossfade",
+      "nodes": [
+        {
+          "id": "eq_mega",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 480.0,
+          "highCutHz": 3600.0,
+          "midFreqHz": 1650.0,
+          "midGainDb": 8.5,
+          "resonance": 2.3
+        },
+        {
+          "id": "sat_mega",
+          "enabled": true,
+          "type": "saturation",
+          "drive": 0.56,
+          "tone": 0.68,
+          "outputGainDb": -2.0
+        },
+        {
+          "id": "conv_mega",
+          "enabled": true,
+          "type": "convolver",
+          "irPreset": "megaphone",
+          "irFile": null,
+          "wet": 0.72
+        },
+        {
+          "id": "echo_mega",
+          "enabled": true,
+          "type": "echo",
+          "delayMs": 185.0,
+          "feedback": 0.22,
+          "toneHz": 2800.0,
+          "mix": 0.20
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_horn",
+          "label": "Puissance Porte-Voix",
+          "value": 0.65,
+          "targets": [
+            { "nodeId": "sat_mega", "param": "drive", "min": 0.25, "max": 0.85 },
+            { "nodeId": "conv_mega", "param": "wet", "min": 0.35, "max": 0.95 }
+          ]
+        },
+        {
+          "id": "m_slapback",
+          "label": "Écho de Quai",
+          "value": 0.35,
+          "targets": [
+            { "nodeId": "echo_mega", "param": "mix", "min": 0.0, "max": 0.52 },
+            { "nodeId": "echo_mega", "param": "delayMs", "min": 110.0, "max": 320.0 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "casque-armure",
+      "version": "1.0.0",
+      "nameFr": "Casque / Armure",
+      "nameEn": "Helmet / Armor",
+      "descriptionFr": "Acoustique confinée de visière spatiale ou de heaume lourd avec résonance interne et léger micro radio intégré.",
+      "descriptionEn": "Confined visor or heavy armor cavity recreated with helmet impulse response and subtle internal intercom squelch.",
+      "author": "VOXLAB",
+      "category": "scifi",
+      "tags": ["scifi", "casque", "armure", "scene", "rp"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "crossfade",
+      "nodes": [
+        {
+          "id": "eq_helm",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 190.0,
+          "highCutHz": 4600.0,
+          "midFreqHz": 820.0,
+          "midGainDb": 4.2,
+          "resonance": 1.7
+        },
+        {
+          "id": "conv_helm",
+          "enabled": true,
+          "type": "convolver",
+          "irPreset": "helmet",
+          "irFile": null,
+          "wet": 0.68
+        },
+        {
+          "id": "sat_helm",
+          "enabled": true,
+          "type": "saturation",
+          "drive": 0.16,
+          "tone": 0.45,
+          "outputGainDb": -0.5
+        },
+        {
+          "id": "trig_helm",
+          "enabled": true,
+          "type": "vocal_trigger",
+          "mode": "radio_squelch",
+          "thresholdDb": -40.0,
+          "releaseMs": 150.0,
+          "sfxGainDb": -20.0,
+          "startSfxFile": null,
+          "endSfxFile": null
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_visor",
+          "label": "Visière Fermée",
+          "value": 0.65,
+          "targets": [
+            { "nodeId": "conv_helm", "param": "wet", "min": 0.25, "max": 0.92 },
+            { "nodeId": "eq_helm", "param": "highCutHz", "min": 6800.0, "max": 2800.0 }
+          ]
+        },
+        {
+          "id": "m_intercom",
+          "label": "Comms Interne",
+          "value": 0.35,
+          "targets": [
+            { "nodeId": "trig_helm", "param": "sfxGainDb", "min": -34.0, "max": -10.0 },
+            { "nodeId": "sat_helm", "param": "drive", "min": 0.05, "max": 0.48 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "creature-abyssale",
+      "version": "1.0.0",
+      "nameFr": "Créature Abyssale",
+      "nameEn": "Abyssal Creature",
+      "descriptionFr": "Monstre marin profond associant forte chute de pitch/formants, ring modulator triangulaire, flanger lent et résonance submergée.",
+      "descriptionEn": "Deep-sea leviathan combining heavy pitch/formant drop, triangle ring modulation, slow flanger sweep, and submerged reverb.",
+      "author": "VOXLAB",
+      "category": "boss",
+      "tags": ["boss", "monstre", "abysse", "creature", "rp"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "crossfade",
+      "nodes": [
+        {
+          "id": "pf_abyss",
+          "enabled": true,
+          "type": "pitch_formant",
+          "pitchSemitones": -7.5,
+          "formantSemitones": -6.2,
+          "preserveFormants": true,
+          "mix": 1.0
+        },
+        {
+          "id": "ring_abyss",
+          "enabled": true,
+          "type": "ring_mod",
+          "freqHz": 29.0,
+          "waveform": "triangle",
+          "mix": 0.28
+        },
+        {
+          "id": "mod_abyss",
+          "enabled": true,
+          "type": "modulation",
+          "mode": "flanger",
+          "rateHz": 0.45,
+          "depth": 0.72,
+          "mix": 0.45
+        },
+        {
+          "id": "echo_abyss",
+          "enabled": true,
+          "type": "echo",
+          "delayMs": 260.0,
+          "feedback": 0.42,
+          "toneHz": 1900.0,
+          "mix": 0.30
+        },
+        {
+          "id": "rev_abyss",
+          "enabled": true,
+          "type": "reverb",
+          "roomSize": 0.78,
+          "damping": 0.55,
+          "wet": 0.38
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_mass",
+          "label": "Masse Abyssale",
+          "value": 0.58,
+          "targets": [
+            { "nodeId": "pf_abyss", "param": "pitchSemitones", "min": -3.5, "max": -11.5 },
+            { "nodeId": "pf_abyss", "param": "formantSemitones", "min": -2.5, "max": -9.0 }
+          ]
+        },
+        {
+          "id": "m_submerged",
+          "label": "Ondulation Sous-Marine",
+          "value": 0.52,
+          "targets": [
+            { "nodeId": "mod_abyss", "param": "mix", "min": 0.15, "max": 0.80 },
+            { "nodeId": "ring_abyss", "param": "mix", "min": 0.08, "max": 0.52 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "caverne-cachot",
+      "version": "1.0.0",
+      "nameFr": "Caverne / Cachot",
+      "nameEn": "Cavern / Dungeon",
+      "descriptionFr": "Acoustique souterraine minérale mêlant convolution de grotte, réflexions lointaines amorties et ampleur de cachot.",
+      "descriptionEn": "Subterranean stone acoustics blending procedural cave convolution IR, damped long reflections, and deep dungeon space.",
+      "author": "VOXLAB",
+      "category": "ambiance",
+      "tags": ["ambiance", "caverne", "donjon", "cachot", "rp"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "crossfade",
+      "nodes": [
+        {
+          "id": "eq_cave",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 95.0,
+          "highCutHz": 8200.0,
+          "midFreqHz": 340.0,
+          "midGainDb": 2.5,
+          "resonance": 1.0
+        },
+        {
+          "id": "conv_cave",
+          "enabled": true,
+          "type": "convolver",
+          "irPreset": "cave",
+          "irFile": null,
+          "wet": 0.62
+        },
+        {
+          "id": "echo_cave",
+          "enabled": true,
+          "type": "echo",
+          "delayMs": 390.0,
+          "feedback": 0.38,
+          "toneHz": 2600.0,
+          "mix": 0.28
+        },
+        {
+          "id": "rev_cave",
+          "enabled": true,
+          "type": "reverb",
+          "roomSize": 0.82,
+          "damping": 0.48,
+          "wet": 0.42
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_depth",
+          "label": "Profondeur Rocheuse",
+          "value": 0.60,
+          "targets": [
+            { "nodeId": "conv_cave", "param": "wet", "min": 0.25, "max": 0.90 },
+            { "nodeId": "rev_cave", "param": "wet", "min": 0.15, "max": 0.72 }
+          ]
+        },
+        {
+          "id": "m_echo",
+          "label": "Écho Souterrain",
+          "value": 0.45,
+          "targets": [
+            { "nodeId": "echo_cave", "param": "mix", "min": 0.05, "max": 0.58 },
+            { "nodeId": "echo_cave", "param": "feedback", "min": 0.12, "max": 0.68 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "narrateur-event",
+      "version": "1.0.0",
+      "nameFr": "Narrateur Événement",
+      "nameEn": "Event Narrator",
+      "descriptionFr": "Chaleur broadcast de studio taillée pour l'animation RP : grave velouté, saturation harmonique subtile et salle discrète.",
+      "descriptionEn": "Warm studio broadcast polish tailored for RP game masters: rich low-end intimacy, subtle harmonic glow, and gentle room depth.",
+      "author": "VOXLAB",
+      "category": "human",
+      "tags": ["humain", "narrateur", "mj", "broadcast", "animation"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "crossfade",
+      "nodes": [
+        {
+          "id": "pf_narr",
+          "enabled": true,
+          "type": "pitch_formant",
+          "pitchSemitones": -1.0,
+          "formantSemitones": -1.2,
+          "preserveFormants": true,
+          "mix": 1.0
+        },
+        {
+          "id": "eq_narr",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 70.0,
+          "highCutHz": 14500.0,
+          "midFreqHz": 210.0,
+          "midGainDb": 3.8,
+          "resonance": 0.8
+        },
+        {
+          "id": "sat_narr",
+          "enabled": true,
+          "type": "saturation",
+          "drive": 0.14,
+          "tone": 0.58,
+          "outputGainDb": 0.5
+        },
+        {
+          "id": "rev_narr",
+          "enabled": true,
+          "type": "reverb",
+          "roomSize": 0.34,
+          "damping": 0.62,
+          "wet": 0.14
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_warmth",
+          "label": "Chaleur Broadcast",
+          "value": 0.48,
+          "targets": [
+            { "nodeId": "eq_narr", "param": "midGainDb", "min": 1.0, "max": 7.0 },
+            { "nodeId": "sat_narr", "param": "drive", "min": 0.04, "max": 0.32 }
+          ]
+        },
+        {
+          "id": "m_room",
+          "label": "Salle de Narration",
+          "value": 0.35,
+          "targets": [
+            { "nodeId": "rev_narr", "param": "wet", "min": 0.0, "max": 0.38 },
+            { "nodeId": "rev_narr", "param": "roomSize", "min": 0.20, "max": 0.65 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hologramme-glitche",
+      "version": "1.0.0",
+      "nameFr": "Hologramme Glitché",
+      "nameEn": "Glitched Hologram",
+      "descriptionFr": "Transmission holographique instable combinant quantification monotone subtile, bitcrusher, flanger rapide et écho court.",
+      "descriptionEn": "Unstable holographic broadcast blending subtle monotone pitch quantization, bitcrusher artifacts, fast flanger, and tight digital echo.",
+      "author": "VOXLAB",
+      "category": "scifi",
+      "tags": ["scifi", "hologramme", "glitch", "cyber", "gaming"],
+      "performanceTier": "ultra-light",
+      "requiresGpu": false,
+      "transitionMode": "glitch_burst",
+      "nodes": [
+        {
+          "id": "eq_holo",
+          "enabled": true,
+          "type": "eq_bandpass",
+          "lowCutHz": 360.0,
+          "highCutHz": 5400.0,
+          "midFreqHz": 2200.0,
+          "midGainDb": 4.5,
+          "resonance": 1.6
+        },
+        {
+          "id": "quant_holo",
+          "enabled": true,
+          "type": "pitch_quantizer",
+          "scale": "monotone",
+          "rootNote": 2,
+          "strength": 0.35
+        },
+        {
+          "id": "crush_holo",
+          "enabled": true,
+          "type": "bitcrusher",
+          "downsample": 3,
+          "bits": 8.5,
+          "mix": 0.44
+        },
+        {
+          "id": "mod_holo",
+          "enabled": true,
+          "type": "modulation",
+          "mode": "flanger",
+          "rateHz": 3.6,
+          "depth": 0.55,
+          "mix": 0.36
+        },
+        {
+          "id": "echo_holo",
+          "enabled": true,
+          "type": "echo",
+          "delayMs": 95.0,
+          "feedback": 0.34,
+          "toneHz": 4800.0,
+          "mix": 0.24
+        }
+      ],
+      "macros": [
+        {
+          "id": "m_instability",
+          "label": "Instabilité Signal",
+          "value": 0.52,
+          "targets": [
+            { "nodeId": "crush_holo", "param": "mix", "min": 0.12, "max": 0.80 },
+            { "nodeId": "crush_holo", "param": "downsample", "min": 1.0, "max": 6.0 }
+          ]
+        },
+        {
+          "id": "m_holo_mod",
+          "label": "Modulation Holo",
+          "value": 0.48,
+          "targets": [
+            { "nodeId": "mod_holo", "param": "mix", "min": 0.10, "max": 0.72 },
+            { "nodeId": "quant_holo", "param": "strength", "min": 0.0, "max": 0.80 }
+          ]
+        }
+      ]
+    }
+  ]
+}

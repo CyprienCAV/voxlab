@@ -23,7 +23,17 @@ import { useAppStore } from '../stores/useAppStore';
 
 type FilterTab = 'all' | 'favorites' | 'recent';
 
-const CATEGORIES = ['all', 'utility', 'radio', 'character', 'scifi', 'custom'] as const;
+const CATEGORIES = [
+  'all',
+  'utility',
+  'radio',
+  'boss',
+  'human',
+  'character',
+  'scifi',
+  'ambiance',
+  'custom',
+] as const;
 
 export function VoicesPage() {
   const { t } = useTranslation();
@@ -404,6 +414,11 @@ export function VoicesPage() {
                     {preset.builtIn && (
                       <span className="rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[var(--text-muted)]">
                         {t('voices.builtInBadge')}
+                      </span>
+                    )}
+                    {preset.source === 'catalog' && (
+                      <span className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[var(--accent-secondary)]">
+                        {t('voices.catalogBadge')}
                       </span>
                     )}
                   </div>

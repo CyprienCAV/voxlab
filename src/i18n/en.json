@@ -2,7 +2,7 @@
   "app": {
     "name": "VOXLAB",
     "tagline": "RP Audio Studio",
-    "milestoneBadge": "Milestone 3",
+    "milestoneBadge": "Milestone 4",
     "webPreviewBanner": "Web Preview (Windows engine inactive) — Run with Tauri on Windows for the native 48 kHz WASAPI engine."
   },
   "nav": {
@@ -53,8 +53,11 @@
       "all": "All categories",
       "utility": "Utility",
       "radio": "Radio",
+      "boss": "Boss / Monsters",
+      "human": "Human",
       "character": "Character",
       "scifi": "Sci-Fi",
+      "ambiance": "Ambiance",
       "custom": "Custom"
     },
     "tiers": {
@@ -65,6 +68,7 @@
     },
     "activeBadge": "Active",
     "builtInBadge": "Built-in",
+    "catalogBadge": "Catalog",
     "glitchBadge": "Glitch",
     "nodesCount": "{{count}} modules",
     "emptyFilter": "No voices match your current filters.",
@@ -246,23 +250,67 @@
   },
   "catalog": {
     "title": "VOXLAB Catalog",
-    "subtitle": "Browse and install verified community voice packs on demand from GitHub.",
-    "badge": "Scheduled for Milestone 4",
+    "subtitle": "Download SHA-256 verified community voice packs on demand from GitHub.",
+    "refresh": "Refresh",
+    "refreshing": "Loading...",
     "ctaFeedback": "Request a Voice",
-    "repoLabel": "Planned source: voxlab-catalog (GitHub)",
-    "cards": {
-      "ondemand": {
-        "title": "On-Demand Downloads",
-        "desc": "Keep VOXLAB featherlight by downloading only the .voxpack bundles you actually use."
-      },
-      "security": {
-        "title": "SHA-256 Verification",
-        "desc": "Every downloaded pack is cryptographically verified before installation."
-      },
-      "preview": {
-        "title": "Audio Preview & Storage Manager",
-        "desc": "Audition samples before installing and reclaim local storage in a single click."
-      }
+    "searchPlaceholder": "Search a voice, author, or tag...",
+    "sourceLabel": "Source",
+    "categories": {
+      "all": "All",
+      "radio": "Radio",
+      "boss": "Boss / Monsters",
+      "human": "Human",
+      "scifi": "Sci-Fi",
+      "ambiance": "Ambiance"
+    },
+    "statusFilters": {
+      "all": "Show all",
+      "installed": "Installed",
+      "updates": "Updates"
+    },
+    "badges": {
+      "ultraLightCpu": "Ultra-light CPU",
+      "lightCpu": "Light CPU",
+      "mediumCpu": "Medium CPU",
+      "heavyCpu": "Heavy CPU",
+      "gpuRequired": "GPU Required",
+      "installed": "Installed",
+      "updateAvailable": "Update",
+      "active": "Active",
+      "verifiedSha": "SHA-256 verified"
+    },
+    "preview": {
+      "play": "Audio preview",
+      "stop": "Stop",
+      "unavailableTooltip": "No audio preview sample is available for this pack yet."
+    },
+    "actions": {
+      "install": "Install",
+      "activate": "Activate",
+      "active": "Active voice",
+      "update": "Update",
+      "remove": "Remove",
+      "retry": "Retry"
+    },
+    "progress": {
+      "downloading": "Downloading {{percent}}%",
+      "verifying": "Verifying SHA-256...",
+      "extracting": "Installing securely...",
+      "done": "Installed"
+    },
+    "notices": {
+      "installed": "Pack \"{{name}}\" verified (SHA-256) and installed.",
+      "removed": "Pack \"{{id}}\" removed cleanly.",
+      "offlineCacheBanner": "Offline mode: displaying the last locally cached catalog."
+    },
+    "empty": {
+      "notPublishedTitle": "Remote catalog is not published yet",
+      "notPublishedDesc": "The voxlab-catalog repository does not expose a catalog.json index yet (HTTP 404). Once published, packs will appear here automatically.",
+      "networkErrorTitle": "Unable to reach remote catalog",
+      "networkErrorDesc": "Could not connect to GitHub and no local cache is available. Check your connection and try again.",
+      "noMatch": "No catalog voices match your current filters.",
+      "loading": "Loading GitHub catalog..."
     }
   },
   "settings": {
@@ -366,8 +414,27 @@
         "desc": "Clicking the close button hides VOXLAB into the notification tray instead of quitting (audio engine keeps running)."
       }
     },
+    "storage": {
+      "title": "Local Storage",
+      "subtitle": "Actual disk space used by downloaded catalog packs, local presets, .wav recordings, and cache.",
+      "refresh": "Recalculate",
+      "totalLabel": "Total disk space",
+      "packsLabel": "Downloaded voices (packs/)",
+      "presetsLabel": "Local presets (presets/)",
+      "recordingsLabel": "Recordings (.wav)",
+      "cacheLabel": "Cache (cache/)",
+      "itemsCount": "{{count}} items",
+      "clearCache": "Clear cache",
+      "clearingCache": "Clearing...",
+      "cacheCleared": "Cache cleared ({{size}} freed). Your voices and presets were kept intact.",
+      "installedPacksTitle": "Installed catalog packs",
+      "installedPacksEmpty": "No voice packs downloaded from the catalog yet.",
+      "removePack": "Remove",
+      "removingPack": "Removing...",
+      "packRemoved": "Pack \"{{name}}\" removed from local storage."
+    },
     "general": {
-      "title": "General & Storage",
+      "title": "General & Configuration",
       "subtitle": "Interface language and configuration storage mode.",
       "languageLabel": "Interface Language",
       "portableTitle": "Portable Mode",

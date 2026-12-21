@@ -1,3 +1,5 @@
+pub mod catalog;
+
 use crate::audio::dsp::convolver::IrPreset;
 use crate::audio::dsp::effects::RingModWaveform;
 use crate::audio::dsp::pitch_formant::LatencyMode;
@@ -14,6 +16,7 @@ use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
 use flate2::Compression;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
@@ -29,6 +32,7 @@ pub const VOXCODE_MAX_CHARS: usize = 32 * 1024;
 pub const VOXCODE_MAX_JSON_BYTES: usize = 128 * 1024;
 
 const ALLOWED_ASSET_EXTENSIONS: &[&str] = &["wav", "ogg", "png", "jpg", "webp"];
+const VALID_PERFORMANCE_TIERS: &[&str] = &["ultra-light", "light", "medium", "heavy"];
 
 fn default_author() -> String {
     "User".to_string()
@@ -38,6 +42,15 @@ fn default_category() -> String {
 }
 fn default_perf_tier() -> String {
     "light".to_string()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PresetSource {
+    Builtin,
+    #[default]
+    Local,
+    Catalog,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -57,6 +70,10 @@ pub struct VoicePreset {
     pub performance_tier: String,
     #[serde(default)]
     pub built_in: bool,
+    #[serde(default)]
+    pub source: PresetSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_version: Option<String>,
     #[serde(default)]
     pub transition_mode: TransitionMode,
     #[serde(default)]
@@ -89,7 +106,15 @@ impl VoicePreset {
             .into_iter()
             .map(MacroDefinition::sanitized)
             .collect();
-        self.performance_tier = compute_performance_tier(&self.nodes).to_string();
+        if self.built_in {
+            self.source = PresetSource::Builtin;
+        }
+        let tier = self.performance_tier.trim().to_ascii_lowercase();
+        if VALID_PERFORMANCE_TIERS.contains(&tier.as_str()) {
+            self.performance_tier = tier;
+        } else {
+            self.performance_tier = compute_performance_tier(&self.nodes).to_string();
+        }
         Ok(self)
     }
 }
@@ -162,6 +187,8 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
             tags: vec!["clean".into(), "hrp".into(), "broadcast".into()],
             performance_tier: "ultra-light".to_string(),
             built_in: true,
+            source: PresetSource::Builtin,
+            catalog_version: None,
             transition_mode: TransitionMode::Crossfade,
             nodes: Vec::new(),
             macros: Vec::new(),
@@ -175,6 +202,8 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
             tags: vec!["radio".into(), "escargophone".into(), "rp".into(), "retro".into()],
             performance_tier: "light".to_string(),
             built_in: true,
+            source: PresetSource::Builtin,
+            catalog_version: None,
             transition_mode: TransitionMode::Crossfade,
             nodes: vec![
                 DspNode {
@@ -269,6 +298,8 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
             tags: vec!["demon".into(), "boss".into(), "grave".into(), "fantasy".into()],
             performance_tier: "heavy".to_string(),
             built_in: true,
+            source: PresetSource::Builtin,
+            catalog_version: None,
             transition_mode: TransitionMode::Crossfade,
             nodes: vec![
                 DspNode {
@@ -367,6 +398,8 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
             tags: vec!["cyborg".into(), "robot".into(), "scifi".into(), "glitch".into()],
             performance_tier: "medium".to_string(),
             built_in: true,
+            source: PresetSource::Builtin,
+            catalog_version: None,
             transition_mode: TransitionMode::GlitchBurst,
             nodes: vec![
                 DspNode {
@@ -468,24 +501,37 @@ pub fn write_preset_disk(presets_dir: &Path, preset: &VoicePreset) -> Result<(),
         .map_err(|e| format!("Impossible d'écrire preset.json : {e}"))
 }
 
-pub fn load_all_presets(presets_dir: &Path) -> Result<Vec<VoicePreset>, String> {
-    ensure_builtin_presets(presets_dir)?;
-    let mut presets = Vec::new();
+fn load_presets_from_dir(dir: &Path, forced_source: Option<PresetSource>) -> Vec<VoicePreset> {
+    let mut list = Vec::new();
+    let Ok(entries) = fs::read_dir(dir) else {
+        return list;
+    };
 
-    if let Ok(entries) = fs::read_dir(presets_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path().join("preset.json");
-            if path.is_file() {
-                if let Ok(raw) = fs::read_to_string(&path) {
-                    if let Ok(parsed) = serde_json::from_str::<VoicePreset>(&raw) {
-                        if let Ok(clean) = parsed.sanitized() {
-                            presets.push(clean);
-                        }
+    for entry in entries.flatten() {
+        let path = entry.path().join("preset.json");
+        if !path.is_file() {
+            continue;
+        }
+        if let Ok(raw) = fs::read_to_string(&path) {
+            if let Ok(mut parsed) = serde_json::from_str::<VoicePreset>(&raw) {
+                if let Some(src) = forced_source {
+                    parsed.source = src;
+                    if src == PresetSource::Catalog {
+                        parsed.built_in = false;
                     }
+                }
+                if let Ok(clean) = parsed.sanitized() {
+                    list.push(clean);
                 }
             }
         }
     }
+    list
+}
+
+pub fn load_all_presets(presets_dir: &Path) -> Result<Vec<VoicePreset>, String> {
+    ensure_builtin_presets(presets_dir)?;
+    let mut presets = load_presets_from_dir(presets_dir, None);
 
     // Sort cleanly: `original` first, then built-ins, then alphabetical by name
     presets.sort_by(|a, b| {
@@ -498,15 +544,71 @@ pub fn load_all_presets(presets_dir: &Path) -> Result<Vec<VoicePreset>, String> 
     Ok(presets)
 }
 
-pub fn load_preset_by_id(presets_dir: &Path, id: &str) -> Result<VoicePreset, String> {
+/// Loads built-in/local presets from `presets/` and installed catalog voices from `packs/`.
+pub fn load_all_presets_with_packs(
+    presets_dir: &Path,
+    packs_dir: &Path,
+) -> Result<Vec<VoicePreset>, String> {
     ensure_builtin_presets(presets_dir)?;
+    let mut presets = load_presets_from_dir(presets_dir, None);
+    let mut seen: HashSet<String> = presets.iter().map(|p| p.id.clone()).collect();
+
+    for catalog_preset in load_presets_from_dir(packs_dir, Some(PresetSource::Catalog)) {
+        if seen.insert(catalog_preset.id.clone()) {
+            presets.push(catalog_preset);
+        }
+    }
+
+    presets.sort_by(|a, b| {
+        (a.id != "original")
+            .cmp(&(b.id != "original"))
+            .then_with(|| b.built_in.cmp(&a.built_in))
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+
+    Ok(presets)
+}
+
+pub fn load_preset_by_id_in_dir(dir: &Path, id: &str) -> Result<VoicePreset, String> {
     let clean_id = sanitize_preset_id(id);
-    let path = preset_json_path(presets_dir, &clean_id);
+    let path = preset_json_path(dir, &clean_id);
     let raw = fs::read_to_string(&path)
         .map_err(|_| format!("Preset introuvable : « {clean_id} »."))?;
     let parsed: VoicePreset =
         serde_json::from_str(&raw).map_err(|e| format!("Preset JSON corrompu : {e}"))?;
     parsed.sanitized()
+}
+
+pub fn load_preset_by_id(presets_dir: &Path, id: &str) -> Result<VoicePreset, String> {
+    ensure_builtin_presets(presets_dir)?;
+    load_preset_by_id_in_dir(presets_dir, id)
+}
+
+/// Resolves a preset and its optional `assets/` directory across both `presets/` and `packs/`.
+pub fn load_preset_and_assets_dir(
+    presets_dir: &Path,
+    packs_dir: &Path,
+    id: &str,
+) -> Result<(VoicePreset, Option<PathBuf>), String> {
+    ensure_builtin_presets(presets_dir)?;
+    let clean_id = sanitize_preset_id(id);
+    if preset_json_path(presets_dir, &clean_id).is_file() {
+        let preset = load_preset_by_id_in_dir(presets_dir, &clean_id)?;
+        let assets = check_preset_assets_dir(presets_dir, &preset.id);
+        return Ok((preset, assets));
+    }
+    if preset_json_path(packs_dir, &clean_id).is_file() {
+        let mut preset = load_preset_by_id_in_dir(packs_dir, &clean_id)?;
+        preset.source = PresetSource::Catalog;
+        preset.built_in = false;
+        let assets = check_preset_assets_dir(packs_dir, &preset.id);
+        return Ok((preset, assets));
+    }
+    Err(format!("Preset introuvable : « {clean_id} »."))
+}
+
+fn find_assets_dir_for_preset(presets_dir: &Path, packs_dir: &Path, id: &str) -> Option<PathBuf> {
+    check_preset_assets_dir(presets_dir, id).or_else(|| check_preset_assets_dir(packs_dir, id))
 }
 
 // ---------------------------------------------------------------------------
@@ -683,9 +785,14 @@ pub fn build_voxpack_zip_bytes(
     Ok(bytes)
 }
 
-pub fn import_voxpack_from_bytes(
+/// Validates all VOXPACK_SPEC security limits (10 MiB compressed, 24 MiB uncompressed,
+/// 12 DSP nodes max, 3 macros max, zero path traversal) and extracts into `<target_root>/<id>/`
+/// via a temporary staging folder so a failed extraction never leaves partial files.
+pub fn validate_and_extract_voxpack_bytes(
     bytes: &[u8],
-    presets_dir: &Path,
+    target_root: &Path,
+    forced_id: Option<&str>,
+    source: PresetSource,
 ) -> Result<VoicePreset, String> {
     if bytes.len() > VOXPACK_MAX_BYTES {
         return Err("Archive .voxpack rejetée : taille supérieure à 10 Mo.".to_string());
@@ -708,7 +815,9 @@ pub fn import_voxpack_from_bytes(
         }
         total_uncompressed = total_uncompressed.saturating_add(entry.size());
         if total_uncompressed > VOXPACK_MAX_UNCOMPRESSED_BYTES {
-            return Err("Archive .voxpack rejetée : taille décompressée supérieure à 24 Mo.".to_string());
+            return Err(
+                "Archive .voxpack rejetée : taille décompressée supérieure à 24 Mo.".to_string(),
+            );
         }
     }
 
@@ -743,51 +852,97 @@ pub fn import_voxpack_from_bytes(
 
     let mut preset = manifest.preset.sanitized()?;
     preset.built_in = false;
-    // Never overwrite the protected `original` built-in preset
-    if preset.id == "original" {
-        preset.id = "imported-original".to_string();
-    }
+    preset.source = source;
 
-    // Avoid colliding with another built-in preset ID
-    let target_path = preset_json_path(presets_dir, &preset.id);
-    if target_path.exists() {
-        if let Ok(existing) = load_preset_by_id(presets_dir, &preset.id) {
-            if existing.built_in {
-                preset.id = format!("{}-import", preset.id);
+    if let Some(forced) = forced_id {
+        let clean_forced = sanitize_preset_id(forced);
+        if clean_forced.is_empty() || clean_forced == "original" {
+            return Err("Identifiant cible de pack invalide.".to_string());
+        }
+        preset.id = clean_forced;
+    } else {
+        // Never overwrite the protected `original` built-in preset
+        if preset.id == "original" {
+            preset.id = "imported-original".to_string();
+        }
+        // Avoid colliding with another built-in preset ID
+        let target_path = preset_json_path(target_root, &preset.id);
+        if target_path.exists() {
+            if let Ok(existing) = load_preset_by_id_in_dir(target_root, &preset.id) {
+                if existing.built_in {
+                    preset.id = format!("{}-import", preset.id);
+                }
             }
         }
     }
 
-    // Pass 3: Extract validated assets safely into presets/<id>/assets/
-    let assets_target = presets_dir.join(&preset.id).join("assets");
+    // Pass 3: Stage validated assets into a temporary folder first
+    fs::create_dir_all(target_root)
+        .map_err(|e| format!("Impossible de créer le dossier destination : {e}"))?;
+    let staging_dir = target_root.join(format!(".staging-{}", preset.id));
+    let _ = fs::remove_dir_all(&staging_dir);
+    fs::create_dir_all(&staging_dir)
+        .map_err(|e| format!("Impossible de créer le dossier de staging : {e}"))?;
+
     let mut extracted_bytes: u64 = 0;
-
-    for i in 0..archive.len() {
-        let mut entry = archive
-            .by_index(i)
-            .map_err(|e| format!("Erreur lecture entrée ZIP #{i} : {e}"))?;
-        let raw_name = entry.name().to_string();
-        if let Some(safe_file_name) = is_safe_asset_entry_name(&raw_name) {
-            fs::create_dir_all(&assets_target)
-                .map_err(|e| format!("Impossible de créer le dossier assets : {e}"))?;
-            let mut data = Vec::new();
-            let remaining = VOXPACK_MAX_UNCOMPRESSED_BYTES.saturating_sub(extracted_bytes);
-            entry
-                .by_ref()
-                .take(remaining + 1)
-                .read_to_end(&mut data)
-                .map_err(|e| format!("Erreur extraction asset {safe_file_name} : {e}"))?;
-            extracted_bytes = extracted_bytes.saturating_add(data.len() as u64);
-            if extracted_bytes > VOXPACK_MAX_UNCOMPRESSED_BYTES {
-                return Err("Archive .voxpack rejetée : quota décompression dépassé.".to_string());
+    let extract_result: Result<(), String> = (|| {
+        let assets_target = staging_dir.join("assets");
+        for i in 0..archive.len() {
+            let mut entry = archive
+                .by_index(i)
+                .map_err(|e| format!("Erreur lecture entrée ZIP #{i} : {e}"))?;
+            let raw_name = entry.name().to_string();
+            if let Some(safe_file_name) = is_safe_asset_entry_name(&raw_name) {
+                fs::create_dir_all(&assets_target)
+                    .map_err(|e| format!("Impossible de créer le dossier assets : {e}"))?;
+                let mut data = Vec::new();
+                let remaining = VOXPACK_MAX_UNCOMPRESSED_BYTES.saturating_sub(extracted_bytes);
+                entry
+                    .by_ref()
+                    .take(remaining + 1)
+                    .read_to_end(&mut data)
+                    .map_err(|e| format!("Erreur extraction asset {safe_file_name} : {e}"))?;
+                extracted_bytes = extracted_bytes.saturating_add(data.len() as u64);
+                if extracted_bytes > VOXPACK_MAX_UNCOMPRESSED_BYTES {
+                    return Err(
+                        "Archive .voxpack rejetée : quota décompression dépassé.".to_string(),
+                    );
+                }
+                fs::write(assets_target.join(&safe_file_name), &data)
+                    .map_err(|e| format!("Impossible d'écrire l'asset {safe_file_name} : {e}"))?;
             }
-            fs::write(assets_target.join(&safe_file_name), &data)
-                .map_err(|e| format!("Impossible d'écrire l'asset {safe_file_name} : {e}"))?;
         }
+
+        let json = serde_json::to_string_pretty(&preset)
+            .map_err(|e| format!("Erreur sérialisation preset : {e}"))?;
+        fs::write(staging_dir.join("preset.json"), json)
+            .map_err(|e| format!("Impossible d'écrire preset.json : {e}"))?;
+        Ok(())
+    })();
+
+    if let Err(err) = extract_result {
+        let _ = fs::remove_dir_all(&staging_dir);
+        return Err(err);
     }
 
-    write_preset_disk(presets_dir, &preset)?;
+    let final_dir = target_root.join(&preset.id);
+    if final_dir.exists() {
+        fs::remove_dir_all(&final_dir)
+            .map_err(|e| format!("Impossible de remplacer l'ancien pack : {e}"))?;
+    }
+    fs::rename(&staging_dir, &final_dir).map_err(|e| {
+        let _ = fs::remove_dir_all(&staging_dir);
+        format!("Impossible de finaliser l'installation du pack : {e}")
+    })?;
+
     Ok(preset)
+}
+
+pub fn import_voxpack_from_bytes(
+    bytes: &[u8],
+    presets_dir: &Path,
+) -> Result<VoicePreset, String> {
+    validate_and_extract_voxpack_bytes(bytes, presets_dir, None, PresetSource::Local)
 }
 
 // ---------------------------------------------------------------------------
@@ -796,7 +951,7 @@ pub fn import_voxpack_from_bytes(
 
 #[tauri::command]
 pub fn list_presets(config_state: State<'_, ConfigState>) -> Result<Vec<VoicePreset>, String> {
-    load_all_presets(&config_state.presets_dir())
+    load_all_presets_with_packs(&config_state.presets_dir(), &config_state.packs_dir())
 }
 
 #[tauri::command]
@@ -806,9 +961,10 @@ pub fn activate_preset(
     preset_id: String,
 ) -> Result<EngineStateSnapshot, String> {
     let presets_dir = config_state.presets_dir();
-    let mut preset = load_preset_by_id(&presets_dir, &preset_id)?;
+    let packs_dir = config_state.packs_dir();
+    let (mut preset, assets_dir) =
+        load_preset_and_assets_dir(&presets_dir, &packs_dir, &preset_id)?;
     apply_macros_to_nodes(&mut preset.nodes, &preset.macros);
-    let assets_dir = check_preset_assets_dir(&presets_dir, &preset.id);
 
     let snapshot = engine.apply_preset_live(
         preset.id.clone(),
@@ -837,18 +993,29 @@ pub fn save_preset(
     preset: VoicePreset,
 ) -> Result<VoicePreset, String> {
     let presets_dir = config_state.presets_dir();
+    let packs_dir = config_state.packs_dir();
     let mut clean = preset.sanitized()?;
     if clean.id == "original" {
         clean.built_in = true;
+        clean.source = PresetSource::Builtin;
     }
-    write_preset_disk(&presets_dir, &clean)?;
+
+    let target_root = if clean.source == PresetSource::Catalog
+        && preset_json_path(&packs_dir, &clean.id).is_file()
+        && !preset_json_path(&presets_dir, &clean.id).is_file()
+    {
+        &packs_dir
+    } else {
+        &presets_dir
+    };
+    write_preset_disk(target_root, &clean)?;
 
     // If saving the currently active preset, push any updates straight to the live engine.
     if let Ok(state) = engine.snapshot() {
         if state.active_preset_id == clean.id {
             let mut nodes = clean.nodes.clone();
             apply_macros_to_nodes(&mut nodes, &clean.macros);
-            let assets_dir = check_preset_assets_dir(&presets_dir, &clean.id);
+            let assets_dir = find_assets_dir_for_preset(&presets_dir, &packs_dir, &clean.id);
             let _ = engine.apply_preset_live(
                 clean.id.clone(),
                 nodes,
@@ -870,7 +1037,8 @@ pub fn duplicate_preset(
     new_name: Option<String>,
 ) -> Result<VoicePreset, String> {
     let presets_dir = config_state.presets_dir();
-    let source = load_preset_by_id(&presets_dir, &preset_id)?;
+    let packs_dir = config_state.packs_dir();
+    let (source, src_assets) = load_preset_and_assets_dir(&presets_dir, &packs_dir, &preset_id)?;
 
     let base_name = new_name
         .filter(|s| !s.trim().is_empty())
@@ -883,7 +1051,9 @@ pub fn duplicate_preset(
         base_id
     };
     let mut suffix = 2u32;
-    while preset_json_path(&presets_dir, &candidate_id).exists() {
+    while preset_json_path(&presets_dir, &candidate_id).exists()
+        || preset_json_path(&packs_dir, &candidate_id).exists()
+    {
         candidate_id = format!("{}-{}", sanitize_preset_id(&source.id), suffix);
         suffix += 1;
     }
@@ -892,14 +1062,15 @@ pub fn duplicate_preset(
     copy.id = candidate_id;
     copy.name = base_name;
     copy.built_in = false;
+    copy.source = PresetSource::Local;
+    copy.catalog_version = None;
     let copy = copy.sanitized()?;
 
     // Copy any binary assets folder if present
-    let src_assets = presets_dir.join(&source.id).join("assets");
-    if src_assets.is_dir() {
+    if let Some(src_assets_dir) = src_assets.filter(|d| d.is_dir()) {
         let dst_assets = presets_dir.join(&copy.id).join("assets");
         let _ = fs::create_dir_all(&dst_assets);
-        if let Ok(entries) = fs::read_dir(&src_assets) {
+        if let Ok(entries) = fs::read_dir(&src_assets_dir) {
             for entry in entries.flatten() {
                 if entry.path().is_file() {
                     let _ = fs::copy(entry.path(), dst_assets.join(entry.file_name()));
@@ -924,10 +1095,17 @@ pub fn delete_preset(
     }
 
     let presets_dir = config_state.presets_dir();
-    let dir = presets_dir.join(&clean_id);
-    if dir.exists() {
-        fs::remove_dir_all(&dir)
+    let packs_dir = config_state.packs_dir();
+    let local_dir = presets_dir.join(&clean_id);
+    let catalog_dir = packs_dir.join(&clean_id);
+
+    if local_dir.exists() {
+        fs::remove_dir_all(&local_dir)
             .map_err(|e| format!("Impossible de supprimer le preset : {e}"))?;
+    }
+    if catalog_dir.exists() {
+        fs::remove_dir_all(&catalog_dir)
+            .map_err(|e| format!("Impossible de supprimer le pack catalogue : {e}"))?;
     }
 
     let _ = config_state.update_and_persist(|cfg| {
@@ -979,7 +1157,11 @@ pub fn set_macro_value(
     let mut nodes = current.dsp_nodes;
     apply_macros_to_nodes(&mut nodes, &macros);
 
-    let assets_dir = check_preset_assets_dir(&config_state.presets_dir(), &current.active_preset_id);
+    let assets_dir = find_assets_dir_for_preset(
+        &config_state.presets_dir(),
+        &config_state.packs_dir(),
+        &current.active_preset_id,
+    );
     engine.apply_preset_live(
         current.active_preset_id,
         nodes,
@@ -999,7 +1181,11 @@ pub fn set_dsp_chain(
 ) -> Result<EngineStateSnapshot, String> {
     let current = engine.snapshot()?;
     let next_transition = transition_mode.unwrap_or(current.transition_mode);
-    let assets_dir = check_preset_assets_dir(&config_state.presets_dir(), &current.active_preset_id);
+    let assets_dir = find_assets_dir_for_preset(
+        &config_state.presets_dir(),
+        &config_state.packs_dir(),
+        &current.active_preset_id,
+    );
 
     engine.apply_preset_live(
         current.active_preset_id,
@@ -1018,8 +1204,8 @@ pub fn export_voxpack(
     output_path: Option<String>,
 ) -> Result<ExportVoxpackResult, String> {
     let presets_dir = config_state.presets_dir();
-    let preset = load_preset_by_id(&presets_dir, &preset_id)?;
-    let assets_dir = check_preset_assets_dir(&presets_dir, &preset.id);
+    let packs_dir = config_state.packs_dir();
+    let (preset, assets_dir) = load_preset_and_assets_dir(&presets_dir, &packs_dir, &preset_id)?;
     let bytes = build_voxpack_zip_bytes(&preset, assets_dir.as_deref())?;
 
     let file_name = format!("{}.voxpack", preset.id);
@@ -1073,7 +1259,11 @@ pub fn encode_voxcode(
     config_state: State<'_, ConfigState>,
     preset_id: String,
 ) -> Result<String, String> {
-    let preset = load_preset_by_id(&config_state.presets_dir(), &preset_id)?;
+    let (preset, _) = load_preset_and_assets_dir(
+        &config_state.presets_dir(),
+        &config_state.packs_dir(),
+        &preset_id,
+    )?;
     encode_preset_to_voxcode(&preset)
 }
 
