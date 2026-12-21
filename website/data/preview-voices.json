@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
-  "isPreview": true,
+  "isShowcase": true,
   "updatedAt": "2026-12-21T00:00:00Z",
+  "samplesDir": "./assets/samples/",
   "packs": [
     {
       "id": "escargophone",
@@ -13,11 +14,20 @@
         "en": "Transponder Snail"
       },
       "description": {
-        "fr": "Transmission radio analogique chaude avec haut-parleur miniature, saturation douce et grésillement vocal.",
-        "en": "Warm analog radio transmission with miniature speaker IR, soft tube saturation, and vocal static trigger."
+        "fr": "Transmission radio analogique chaude avec haut-parleur miniature et grésillement vocal, calibrée pour rester claire sous la compression GMod.",
+        "en": "Warm analog radio transmission with miniature speaker resonance and vocal static, tuned to stay crisp under Garry’s Mod voice compression."
+      },
+      "gmodTip": {
+        "fr": "Lisible même en vocal de proximité",
+        "en": "Stays clear in proximity voice chat"
       },
       "dspModules": ["EQ Bandpass", "Saturation", "Convolver IR", "Vocal Trigger"],
-      "tags": ["radio", "rp", "retro"],
+      "samples": {
+        "before": null,
+        "after": null,
+        "expectedBefore": "./assets/samples/escargophone-before.mp3",
+        "expectedAfter": "./assets/samples/escargophone-after.mp3"
+      },
       "previewCurve": { "pitch": 0, "formant": 1.5, "mode": "live" }
     },
     {
@@ -30,46 +40,21 @@
         "en": "HQ Tactical Radio"
       },
       "description": {
-        "fr": "Communication tactique bande étroite avec squelch d'ouverture/fermeture net et présence médium.",
-        "en": "Narrowband tactical comms featuring crisp radio squelch bursts and focused midrange clarity."
+        "fr": "Communication tactique nette avec squelch d’ouverture/fermeture et présence médium qui perce immédiatement dans le chat vocal.",
+        "en": "Sharp narrowband tactical radio with clean open/close squelch and focused midrange presence that cuts right through voice chat."
+      },
+      "gmodTip": {
+        "fr": "Idéal commandement & escouade RP",
+        "en": "Built for RP command & squad calls"
       },
       "dspModules": ["EQ Bandpass", "Saturation", "Vocal Trigger"],
-      "tags": ["milsim", "radio", "squad"],
+      "samples": {
+        "before": null,
+        "after": null,
+        "expectedBefore": "./assets/samples/radio-qg-before.mp3",
+        "expectedAfter": "./assets/samples/radio-qg-after.mp3"
+      },
       "previewCurve": { "pitch": 0, "formant": 1.0, "mode": "live" }
-    },
-    {
-      "id": "megaphone",
-      "category": "radio",
-      "builtIn": false,
-      "performanceTier": "light",
-      "name": {
-        "fr": "Mégaphone",
-        "en": "Megaphone"
-      },
-      "description": {
-        "fr": "Projection de haut-parleur de rue par convolution IR, résonance nasale et léger écrêtage analogique.",
-        "en": "Street bullhorn projection via convolution IR, resonant midrange bark, and soft analog overdrive."
-      },
-      "dspModules": ["Convolver IR", "EQ Bandpass", "Saturation"],
-      "tags": ["haut-parleur", "annonce", "rp"],
-      "previewCurve": { "pitch": 0.5, "formant": 2.0, "mode": "live" }
-    },
-    {
-      "id": "geant-empereur",
-      "category": "boss",
-      "builtIn": false,
-      "performanceTier": "medium",
-      "name": {
-        "fr": "Géant / Empereur",
-        "en": "Giant / Emperor"
-      },
-      "description": {
-        "fr": "Timbre massif et solennel avec descente de pitch/formants maîtrisée et réverbération de grande salle.",
-        "en": "Colossal commanding timber with deep pitch/formant weight and monumental hall resonance."
-      },
-      "dspModules": ["Pitch & Formants", "Convolver IR", "Reverb"],
-      "tags": ["boss", "titan", "fantasy"],
-      "previewCurve": { "pitch": -5.5, "formant": -5.0, "mode": "studio" }
     },
     {
       "id": "entite-demoniaque",
@@ -81,80 +66,21 @@
         "en": "Demonic Entity"
       },
       "description": {
-        "fr": "Voix abyssale grave avec double harmonisation (-12/-5 st), modulateur en anneau subtil et cathédrale.",
-        "en": "Abyssal voice powered by dual sub-harmonization (-12/-5 st), subtle ring modulation, and cathedral IR."
+        "fr": "Voix abyssale grave avec double harmonisation (-12/-5 st) et modulation sombre, équilibrée pour ne pas saturer le codec Source.",
+        "en": "Abyssal low voice combining dual sub-harmonization (-12/-5 st) and dark modulation, balanced to avoid clipping the Source voice codec."
+      },
+      "gmodTip": {
+        "fr": "Événements, boss & scènes sombres",
+        "en": "Events, bosses & dark RP scenes"
       },
       "dspModules": ["Pitch & Formants", "Harmonizer", "Ring Mod", "Convolver IR"],
-      "tags": ["demon", "boss", "dark"],
+      "samples": {
+        "before": null,
+        "after": null,
+        "expectedBefore": "./assets/samples/entite-demoniaque-before.mp3",
+        "expectedAfter": "./assets/samples/entite-demoniaque-after.mp3"
+      },
       "previewCurve": { "pitch": -6.5, "formant": -4.0, "mode": "studio" }
-    },
-    {
-      "id": "creature-abyssale",
-      "category": "boss",
-      "builtIn": false,
-      "performanceTier": "medium",
-      "name": {
-        "fr": "Créature Abyssale",
-        "en": "Abyssal Creature"
-      },
-      "description": {
-        "fr": "Résonance organique profonde mêlant ring modulator, chorus sombre et écho aquatique filtré.",
-        "en": "Deep subterranean timbre blending low ring modulation, dark chorus movement, and filtered echoes."
-      },
-      "dspModules": ["Pitch & Formants", "Ring Mod", "Modulation", "Echo"],
-      "tags": ["monstre", "abysse", "rp"],
-      "previewCurve": { "pitch": -8.0, "formant": -6.5, "mode": "live" }
-    },
-    {
-      "id": "vieux-sage",
-      "category": "human",
-      "builtIn": false,
-      "performanceTier": "light",
-      "name": {
-        "fr": "Vieux Sage",
-        "en": "Old Sage"
-      },
-      "description": {
-        "fr": "Patine vocale posée et chaleureuse obtenue par ajustement fin des formants et égalisation douce.",
-        "en": "Weathered, warm vocal character sculpted through subtle formant patina and gentle tonal shaping."
-      },
-      "dspModules": ["Pitch & Formants", "EQ Bandpass", "Saturation"],
-      "tags": ["personnage", "narratif", "rp"],
-      "previewCurve": { "pitch": -2.0, "formant": -2.5, "mode": "studio" }
-    },
-    {
-      "id": "mousse-enfant",
-      "category": "human",
-      "builtIn": false,
-      "performanceTier": "light",
-      "name": {
-        "fr": "Mousse / Enfant",
-        "en": "Cabin Boy / Child"
-      },
-      "description": {
-        "fr": "Voix plus jeune et vive grâce à une élévation contrôlée du pitch et des formants sans artefact métallique.",
-        "en": "Youthful, bright vocal scaling using natural Signalsmith pitch and formant elevation."
-      },
-      "dspModules": ["Pitch & Formants", "EQ Bandpass"],
-      "tags": ["jeune", "personnage", "rp"],
-      "previewCurve": { "pitch": 5.0, "formant": 4.5, "mode": "live" }
-    },
-    {
-      "id": "voix-feminine-dsp",
-      "category": "human",
-      "builtIn": false,
-      "performanceTier": "light",
-      "name": {
-        "fr": "Voix Féminine DSP",
-        "en": "Feminine DSP Voice"
-      },
-      "description": {
-        "fr": "Transposition spectrale équilibrée par Signalsmith Stretch avec décalage de formants précis et naturel.",
-        "en": "Balanced spectral transposition with Signalsmith Stretch and natural high-resolution formant scaling."
-      },
-      "dspModules": ["Pitch & Formants", "EQ Bandpass"],
-      "tags": ["timbre", "formants", "studio"],
-      "previewCurve": { "pitch": 4.0, "formant": 3.5, "mode": "studio" }
     },
     {
       "id": "cyborg-pacifista",
@@ -166,97 +92,47 @@
         "en": "Cyborg / Pacifista"
       },
       "description": {
-        "fr": "Synthèse robotique par Vocoder 14 bandes, Bitcrusher numérique, casque fermé et transition glitch 80 ms.",
-        "en": "Robotic synthesis via 14-band Vocoder, digital Bitcrusher, enclosed helmet IR, and 80 ms glitch transition."
+        "fr": "Timbre synthétique articulé via Vocoder 14 bandes, Bitcrusher mesuré et casque fermé pour garder chaque syllabe compréhensible.",
+        "en": "Articulate robotic voice powered by a 14-band Vocoder, restrained Bitcrusher, and enclosed helmet IR so every syllable remains clear."
+      },
+      "gmodTip": {
+        "fr": "Articulation préservée en combat",
+        "en": "Clear speech during intense scenes"
       },
       "dspModules": ["Vocoder 14b", "Bitcrusher", "Convolver IR"],
-      "tags": ["robot", "scifi", "glitch"],
+      "samples": {
+        "before": null,
+        "after": null,
+        "expectedBefore": "./assets/samples/cyborg-pacifista-before.mp3",
+        "expectedAfter": "./assets/samples/cyborg-pacifista-after.mp3"
+      },
       "previewCurve": { "pitch": -3.0, "formant": -2.0, "mode": "live" }
     },
     {
-      "id": "casque-armure",
-      "category": "scifi",
-      "builtIn": false,
-      "performanceTier": "ultra-light",
-      "name": {
-        "fr": "Casque / Armure",
-        "en": "Helmet / Armor"
-      },
-      "description": {
-        "fr": "Acoustique confinée de visière spatiale ou d'armure lourde par convolution IR à très faible coût CPU.",
-        "en": "Confined visor or heavy armor acoustics recreated with ultra-light FFT convolution IR."
-      },
-      "dspModules": ["Convolver IR", "EQ Bandpass"],
-      "tags": ["armure", "spatial", "tactique"],
-      "previewCurve": { "pitch": -1.0, "formant": -1.5, "mode": "live" }
-    },
-    {
-      "id": "hologramme-glitche",
-      "category": "scifi",
+      "id": "vieux-sage",
+      "category": "human",
       "builtIn": false,
       "performanceTier": "light",
       "name": {
-        "fr": "Hologramme Glitché",
-        "en": "Glitched Hologram"
+        "fr": "Vieux Sage",
+        "en": "Old Sage"
       },
       "description": {
-        "fr": "Transmission holographique instable combinant bitcrushing fin, flanger aérien et écho numérique court.",
-        "en": "Unstable holographic broadcast combining crisp bitcrushing, airy flanger sweep, and tight digital echo."
+        "fr": "Voix posée et chaleureuse sculptée par un léger décalage de formants et une égalisation douce — naturelle même sur de longs dialogues RP.",
+        "en": "Weathered, warm character voice shaped with subtle formant scaling and gentle EQ — natural even across long RP dialogues."
       },
-      "dspModules": ["Bitcrusher", "Modulation", "EQ Bandpass", "Echo"],
-      "tags": ["hologramme", "glitch", "cyber"],
-      "previewCurve": { "pitch": 1.5, "formant": 2.5, "mode": "live" }
-    },
-    {
-      "id": "spectre",
-      "category": "ambiance",
-      "builtIn": false,
-      "performanceTier": "medium",
-      "name": {
-        "fr": "Spectre",
-        "en": "Wraith / Spectre"
+      "gmodTip": {
+        "fr": "Naturel sur les longs dialogues RP",
+        "en": "Natural for long RP conversations"
       },
-      "description": {
-        "fr": "Présence spectrale éthérée à base de modulation chorus lente, écho diffus et longue queue de réverbération.",
-        "en": "Ethereal ghostly presence sculpted with slow chorus drift, diffuse delay trails, and long reverb."
+      "dspModules": ["Pitch & Formants", "EQ Bandpass", "Saturation"],
+      "samples": {
+        "before": null,
+        "after": null,
+        "expectedBefore": "./assets/samples/vieux-sage-before.mp3",
+        "expectedAfter": "./assets/samples/vieux-sage-after.mp3"
       },
-      "dspModules": ["Pitch & Formants", "Modulation", "Echo", "Reverb"],
-      "tags": ["fantome", "ethere", "horreur"],
-      "previewCurve": { "pitch": 2.5, "formant": -3.0, "mode": "studio" }
-    },
-    {
-      "id": "caverne",
-      "category": "ambiance",
-      "builtIn": false,
-      "performanceTier": "ultra-light",
-      "name": {
-        "fr": "Caverne",
-        "en": "Cavern"
-      },
-      "description": {
-        "fr": "Acoustique souterraine naturelle alliant réponse impulsionnelle minérale et réflexions amorties.",
-        "en": "Natural subterranean acoustics blending stone cavern impulse response and damped wall reflections."
-      },
-      "dspModules": ["Convolver IR", "Echo", "Reverb"],
-      "tags": ["donjon", "espace", "rp"],
-      "previewCurve": { "pitch": -1.5, "formant": -1.0, "mode": "live" }
-    },
-    {
-      "id": "narrateur",
-      "category": "ambiance",
-      "builtIn": false,
-      "performanceTier": "ultra-light",
-      "name": {
-        "fr": "Narrateur",
-        "en": "Narrator"
-      },
-      "description": {
-        "fr": "Chaleur broadcast de studio pour maîtriser vos scènes RP : grave velouté, clarté vocale et salle discrète.",
-        "en": "Warm broadcast studio presence for game masters: rich low-end intimacy, crisp articulation, subtle room."
-      },
-      "dspModules": ["EQ Bandpass", "Saturation", "Reverb"],
-      "tags": ["mj", "broadcast", "studio"],
-      "previewCurve": { "pitch": -1.0, "formant": -1.5, "mode": "studio" }
+      "previewCurve": { "pitch": -2.0, "formant": -2.5, "mode": "studio" }
     }
   ]
 }

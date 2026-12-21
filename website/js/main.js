@@ -4,12 +4,16 @@
  */
 
 import { initAcousticBackground, isAnimationsEnabled } from './acoustic-bg.js';
+import { initAudioFlow } from './audio-flow.js';
 import { initCatalog } from './catalog.js';
+import { initContactSection, initShareKit } from './contact.js';
 import { initI18n, t } from './i18n.js';
 import { mountLogos } from './logo.js';
 import { initReleases } from './releases.js';
+import { initSoundboard } from './soundboard.js';
 import { initStudioPreview } from './studio-preview.js';
 import { initThemes } from './themes.js';
+import { initVoxCodeInspector } from './voxcode.js';
 
 function initMobileDrawer() {
   const menuBtn = document.getElementById('mobile-menu-btn');
@@ -59,7 +63,6 @@ function initFaqAccordion() {
 
     trigger.addEventListener('click', () => {
       const isOpen = item.getAttribute('data-open') === 'true';
-      // Close siblings for clean single-focus reading
       items.forEach((other) => {
         if (other !== item) {
           other.setAttribute('data-open', 'false');
@@ -94,7 +97,7 @@ function initScrollReveal() {
         }
       });
     },
-    { threshold: 0.08, rootMargin: '0px 0px -32px 0px' },
+    { threshold: 0.06, rootMargin: '0px 0px -24px 0px' },
   );
 
   elements.forEach((el) => observer.observe(el));
@@ -121,7 +124,7 @@ function initActiveNavSpy() {
         });
       });
     },
-    { rootMargin: '-32% 0px -56% 0px', threshold: 0 },
+    { rootMargin: '-30% 0px -58% 0px', threshold: 0 },
   );
 
   sections.forEach(({ section }) => observer.observe(section));
@@ -159,22 +162,33 @@ function boot() {
   const canvas = document.getElementById('acoustic-bg');
   const bgController = initAcousticBackground(canvas);
 
-  const releaseContainer = document.getElementById('release-console');
-  initReleases(releaseContainer);
+  initReleases({
+    consoleEl: document.getElementById('release-console'),
+    osBannerEl: document.getElementById('os-banner'),
+    smartScreenEl: document.getElementById('smartscreen'),
+    checksumsEl: document.getElementById('smartscreen-checksums'),
+    whatsNewEl: document.getElementById('whats-new-card'),
+  });
 
   const studioSection = document.getElementById('studio-preview');
   const studioController = initStudioPreview(studioSection);
 
   initCatalog({
-    filtersContainer: document.getElementById('catalog-filters'),
-    statusBadge: document.getElementById('catalog-status-badge'),
-    countEl: document.getElementById('catalog-count'),
     gridContainer: document.getElementById('voices-grid'),
     onSelectCurve(curve) {
       studioController.applyPreset(curve);
-      studioSection?.scrollIntoView({ behavior: isAnimationsEnabled() ? 'smooth' : 'auto', block: 'center' });
+      studioSection?.scrollIntoView({
+        behavior: isAnimationsEnabled() ? 'smooth' : 'auto',
+        block: 'center',
+      });
     },
   });
+
+  initSoundboard(document.getElementById('soundboard'));
+  initAudioFlow(document.getElementById('audio-flow'));
+  initVoxCodeInspector(document.getElementById('voxcode'));
+  initContactSection(document.getElementById('demander-une-voix'));
+  initShareKit();
 
   initMobileDrawer();
   initFaqAccordion();

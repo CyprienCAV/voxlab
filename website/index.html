@@ -3,19 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VOXLAB — Studio vocal temps réel open-source pour Windows</title>
+    <title>VOXLAB — Modificateur de voix & Soundboard léger pour Garry’s Mod RP</title>
     <meta
       name="description"
-      content="Modificateur de voix temps réel léger et open-source pour Windows 10/11. Moteur natif Rust + WASAPI, Signalsmith Stretch, Clean Mic RNNoise et packs .voxpack."
+      content="Modificateur de voix temps réel et Soundboard natif Rust pensé pour Garry’s Mod RP sur Windows 10/11. Léger face au moteur Source, gratuit, open-source MIT."
     />
     <meta name="theme-color" content="#0B0D12" />
     <meta name="color-scheme" content="dark" />
 
     <!-- OpenGraph -->
-    <meta property="og:title" content="VOXLAB — Voice Studio open-source pour Windows" />
+    <meta property="og:title" content="VOXLAB — Modificateur de voix & Soundboard pour Garry’s Mod RP" />
     <meta
       property="og:description"
-      content="Modificateur de voix temps réel ultra-léger en Rust + WASAPI pour Windows 10/11. Signalsmith Stretch, Clean Mic RNNoise, packs .voxpack et licence MIT."
+      content="Modificateur de voix temps réel et Soundboard natif Rust léger pour Garry’s Mod RP sur Windows 10/11. Gratuit, open-source MIT, sans compte."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://cypriencav.github.io/voxlab/" />
@@ -53,10 +53,11 @@
           </a>
 
           <ul class="nav-links">
-            <li><a href="#features" data-i18n="nav.features">Fonctionnalités</a></li>
             <li><a href="#voices" data-i18n="nav.voices">Voix</a></li>
-            <li><a href="#install" data-i18n="nav.install">Installation</a></li>
-            <li><a href="#faq" data-i18n="nav.faq">FAQ</a></li>
+            <li><a href="#soundboard" data-i18n="nav.soundboard">Soundboard</a></li>
+            <li><a href="#guide-gmod" data-i18n="nav.guide">Guide GMod</a></li>
+            <li><a href="#voxcode" data-i18n="nav.voxcode">VoxCode</a></li>
+            <li><a href="#demander-une-voix" data-i18n="nav.request">Proposer</a></li>
           </ul>
 
           <div class="nav-controls">
@@ -82,23 +83,6 @@
               </button>
             </div>
 
-            <a
-              class="nav-github"
-              href="https://github.com/CyprienCAV/voxlab"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-i18n-aria="nav.githubLabel"
-              data-i18n-title="nav.githubLabel"
-              aria-label="Dépôt GitHub VOXLAB"
-              title="Dépôt GitHub VOXLAB"
-            >
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path
-                  d="M12 2C6.477 2 2 6.59 2 12.253c0 4.53 2.865 8.372 6.839 9.727.5.095.682-.222.682-.493 0-.243-.009-.887-.014-1.741-2.782.619-3.369-1.374-3.369-1.374-.454-1.182-1.11-1.497-1.11-1.497-.908-.636.069-.623.069-.623 1.004.072 1.532 1.057 1.532 1.057.892 1.566 2.341 1.114 2.91.852.092-.663.35-1.114.636-1.371-2.22-.259-4.555-1.138-4.555-5.065 0-1.119.39-2.033 1.029-2.75-.103-.259-.446-1.302.098-2.713 0 0 .84-.275 2.75 1.05A9.364 9.364 0 0 1 12 6.96c.85.004 1.705.118 2.504.345 1.909-1.325 2.747-1.05 2.747-1.05.546 1.411.202 2.454.1 2.713.64.717 1.028 1.631 1.028 2.75 0 3.937-2.339 4.803-4.566 5.057.359.317.678.943.678 1.901 0 1.372-.012 2.479-.012 2.816 0 .274.18.593.688.492C19.138 20.62 22 16.782 22 12.253 22 6.59 17.523 2 12 2Z"
-                />
-              </svg>
-            </a>
-
             <button
               id="mobile-menu-btn"
               type="button"
@@ -120,20 +104,12 @@
       <div id="mobile-drawer" class="mobile-drawer" hidden>
         <div class="container mobile-drawer__inner">
           <ul class="mobile-drawer__links">
-            <li><a href="#features" data-i18n="nav.features">Fonctionnalités</a></li>
             <li><a href="#voices" data-i18n="nav.voices">Voix</a></li>
-            <li><a href="#install" data-i18n="nav.install">Installation</a></li>
+            <li><a href="#soundboard" data-i18n="nav.soundboard">Soundboard</a></li>
+            <li><a href="#guide-gmod" data-i18n="nav.guide">Guide GMod</a></li>
+            <li><a href="#voxcode" data-i18n="nav.voxcode">VoxCode</a></li>
+            <li><a href="#demander-une-voix" data-i18n="nav.requestLong">Demander une voix / un son</a></li>
             <li><a href="#faq" data-i18n="nav.faq">FAQ</a></li>
-            <li>
-              <a
-                href="https://github.com/CyprienCAV/voxlab"
-                target="_blank"
-                rel="noopener noreferrer"
-                data-i18n="footer.source"
-              >
-                Code source GitHub
-              </a>
-            </li>
           </ul>
 
           <div class="mobile-drawer__row">
@@ -151,44 +127,131 @@
     </header>
 
     <main id="top" class="site-main">
-      <!-- 2. Hero & Dynamic GitHub Releases Download Console -->
+      <!-- 2. Hero Garry's Mod RP & Direct .exe Download Console -->
       <section class="hero">
         <div class="container">
+          <!-- Discreet non-Windows / mobile OS banner (hidden on Windows desktop) -->
+          <div id="os-banner" class="os-banner" role="note" hidden></div>
+
           <div class="hero__emblem" data-vox-logo="full"></div>
 
-          <h1 class="hero__title" data-i18n="hero.title">Votre voix, sculptée en temps réel.</h1>
+          <p class="hero__eyebrow" data-i18n="hero.eyebrow">
+            Conçu pour Garry’s Mod RP · Windows 10 / 11
+          </p>
+          <h1 class="hero__title" data-i18n="hero.title">
+            Ta voix et ton Soundboard, taillés pour Garry’s Mod RP.
+          </h1>
           <p class="hero__subtitle" data-i18n="hero.subtitle">
-            Modificateur de voix temps réel et studio audio RP ultra-léger pour Windows 10/11. Conçu
-            en Rust natif et WASAPI — zéro DSP JavaScript, zéro compte, 100 % open-source.
+            Un modificateur de voix temps réel et un Soundboard intégrés dans une seule application
+            native Rust. Le moteur Source sollicite déjà fortement le processeur sur les serveurs RP
+            chargés — VOXLAB reste volontairement léger, clair et gratuit.
           </p>
 
-          <!-- Dynamic GitHub Releases Card (Live release OR honest pre-v1.0 fallback) -->
+          <!-- Dynamic Direct Installer Card (or honest disabled pre-v1.0 fallback) -->
           <div id="release-console" class="glass-panel release-console" aria-live="polite"></div>
 
+          <!-- SmartScreen & SHA-256 Accordion (#smartscreen) -->
+          <div id="smartscreen" class="glass-panel smartscreen" data-open="false">
+            <button
+              type="button"
+              class="smartscreen__trigger"
+              aria-expanded="false"
+              aria-controls="smartscreen-panel"
+            >
+              <span class="smartscreen__trigger-left">
+                <svg class="smartscreen__shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3 5 6v6c0 4.6 3 8.1 7 9 4-.9 7-4.4 7-9V6l-7-3Z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+                <span data-i18n="smartscreen.trigger">Windows SmartScreen & empreintes SHA-256</span>
+              </span>
+              <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+
+            <div id="smartscreen-panel" class="smartscreen__panel">
+              <div class="smartscreen__inner">
+                <div class="smartscreen__content">
+                  <p data-i18n="smartscreen.p1">
+                    VOXLAB est un logiciel libre et gratuit, compilé sans certificat commercial
+                    payant (signature EV). Lors du premier lancement, Windows SmartScreen peut donc
+                    afficher un écran bleu préventif — clique simplement sur « Informations
+                    complémentaires » puis « Exécuter quand même ».
+                  </p>
+                  <p data-i18n="smartscreen.p2">
+                    Chaque installateur officiel est généré automatiquement par des builds publics
+                    reproductibles : tu peux inspecter tout le code source, vérifier l’historique de
+                    compilation et contrôler les empreintes SHA-256 ci-dessous.
+                  </p>
+
+                  <div id="smartscreen-checksums" class="smartscreen-checksum"></div>
+
+                  <div class="smartscreen__links">
+                    <a
+                      data-smartscreen-source
+                      href="https://github.com/CyprienCAV/voxlab"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-i18n="smartscreen.linkSource"
+                    >
+                      Inspecter le code source sur GitHub
+                    </a>
+                    <a
+                      data-smartscreen-actions
+                      href="https://github.com/CyprienCAV/voxlab/actions"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-i18n="smartscreen.linkActions"
+                    >
+                      Voir les builds publics GitHub Actions
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="hero__facts">
-            <span data-i18n="hero.facts.native">Moteur natif Rust 48 kHz</span>
-            <span data-i18n="hero.facts.windows">Windows 10 / 11 (WASAPI)</span>
-            <span data-i18n="hero.facts.license">Open-Source MIT · Zéro télémétrie</span>
+            <span data-i18n="hero.facts.native">App native Rust · Légère avec Source</span>
+            <span data-i18n="hero.facts.soundboard">Soundboard & raccourcis intégrés</span>
+            <span data-i18n="hero.facts.license">Gratuit · Open-Source MIT · Sans compte</span>
           </div>
         </div>
       </section>
 
-      <!-- 3. Interactive Studio Preview -->
+      <!-- 3. Streamlined 5 Showcase Voices for Garry's Mod + 6th On-Demand Card -->
+      <section id="voices" class="section">
+        <div class="container">
+          <div class="section-header reveal">
+            <p class="section-eyebrow" data-i18n="catalog.eyebrow">Voix RP</p>
+            <h2 class="section-title" data-i18n="catalog.title">
+              5 voix vitrine pensées pour rester lisibles sur GMod.
+            </h2>
+            <p class="section-subtitle" data-i18n="catalog.subtitle">
+              La compression vocale du moteur Source écrase vite les effets trop chargés. Ces 5 voix
+              sont équilibrées pour rester parfaitement compréhensibles en jeu, sans saturer les
+              oreilles de ton escouade.
+            </p>
+          </div>
+
+          <div id="voices-grid" class="voices-grid" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- 4. Interactive Studio Preview -->
       <section id="studio-preview" class="section">
         <div class="container">
           <div class="section-header section-header--center reveal">
             <p class="section-eyebrow" data-i18n="studio.eyebrow">Interface Studio</p>
-            <h2 class="section-title" data-i18n="studio.title">
-              Précision spectrale, contrôle immédiat.
-            </h2>
+            <h2 class="section-title" data-i18n="studio.title">Ajuste ta voix au demi-ton près.</h2>
             <p class="section-subtitle" data-i18n="studio.subtitle">
-              Manipulez la hauteur, les formants, le mode de latence et les 5 thèmes de VOXLAB pour
-              explorer l’ergonomie du Voice Lab.
+              Teste l’ergonomie du Studio en direct : déplace Pitch et Formants, compare les modes
+              Live et Studio, et essaie les 5 thèmes de l’application.
             </p>
           </div>
 
           <div class="glass-panel studio-window reveal">
-            <!-- Studio Window Chrome -->
             <div class="studio-chrome">
               <div class="studio-chrome__left">
                 <span class="studio-chrome__mark" data-vox-logo="mark"></span>
@@ -211,7 +274,6 @@
               </div>
             </div>
 
-            <!-- Real Architectural Signal Chain Strip -->
             <div class="studio-chain">
               <div class="chain-node">
                 <span class="chain-node__label">
@@ -219,7 +281,7 @@
                   <span data-i18n="studio.chain.micLabel">Entrée</span>
                 </span>
                 <span class="chain-node__value mono" data-i18n="studio.chain.micValue">
-                  Micro WASAPI 48 kHz
+                  Ton micro (48 kHz)
                 </span>
               </div>
               <div class="chain-node">
@@ -228,22 +290,22 @@
                   <span data-i18n="studio.chain.cleanLabel">Clean Mic</span>
                 </span>
                 <span class="chain-node__value mono" data-i18n="studio.chain.cleanValue">
-                  HPF 80 Hz · RNNoise · Gate
+                  Anti-bruit IA · Gate · Limiter
                 </span>
               </div>
               <div class="chain-node">
                 <span class="chain-node__label">
                   <span class="chain-node__dot" aria-hidden="true"></span>
-                  <span data-i18n="studio.chain.dspLabel">Signalsmith Stretch</span>
+                  <span data-i18n="studio.chain.dspLabel">Pitch & Formants</span>
                 </span>
                 <span id="studio-chain-dsp" class="chain-node__value mono">
-                  Mode Live (~42,7 ms)
+                  Mode Live (réactif en jeu)
                 </span>
               </div>
               <div class="chain-node">
                 <span class="chain-node__label">
                   <span class="chain-node__dot" aria-hidden="true"></span>
-                  <span data-i18n="studio.chain.outLabel">Sortie Virtuelle</span>
+                  <span data-i18n="studio.chain.outLabel">Sortie GMod</span>
                 </span>
                 <span class="chain-node__value mono" data-i18n="studio.chain.outValue">
                   VoxLab Microphone
@@ -251,16 +313,14 @@
               </div>
             </div>
 
-            <!-- Main Interactive Studio Grid -->
             <div class="studio-body">
-              <!-- Reactive Harmonic Spectrum SVG -->
               <div class="studio-visualizer">
                 <div class="studio-visualizer__header">
                   <span class="studio-visualizer__title" data-i18n="studio.vizTitle">
-                    Courbe harmonique & enveloppe de formants
+                    Courbe harmonique & timbre vocal
                   </span>
                   <div class="studio-visualizer__metrics mono">
-                    <span id="studio-metric-window">Fenêtre Live · 2048 / 512</span>
+                    <span id="studio-metric-window">Mode Live · Jeu & RP</span>
                   </div>
                 </div>
 
@@ -283,7 +343,6 @@
                       </linearGradient>
                     </defs>
 
-                    <!-- Subtle Horizontal Acoustic Scale Lines -->
                     <g stroke="currentColor" stroke-opacity="0.08" stroke-width="1">
                       <line x1="14" y1="54" x2="546" y2="54" />
                       <line x1="14" y1="104" x2="546" y2="104" />
@@ -291,10 +350,8 @@
                       <line x1="14" y1="204" x2="546" y2="204" stroke-opacity="0.18" />
                     </g>
 
-                    <!-- Dynamic F1 / F2 / F3 Formant Markers -->
                     <g id="studio-formant-markers" style="color: var(--text-secondary)"></g>
 
-                    <!-- Reference Original Voice Curve -->
                     <path
                       id="studio-curve-ref"
                       fill="none"
@@ -304,7 +361,6 @@
                       d=""
                     />
 
-                    <!-- Sculpted Harmonic Fill & Stroke -->
                     <path id="studio-curve-area" fill="url(#studio-curve-fill)" d="" />
                     <path
                       id="studio-curve-live"
@@ -316,7 +372,6 @@
                       d=""
                     />
 
-                    <!-- Frequency Axis Readouts -->
                     <g fill="currentColor" opacity="0.45" font-size="9.5" class="mono">
                       <text x="14" y="226">80 Hz</text>
                       <text x="172" y="226">500 Hz</text>
@@ -334,16 +389,14 @@
                     </span>
                     <span class="legend-item">
                       <span class="legend-line legend-line--live" aria-hidden="true"></span>
-                      <span data-i18n="studio.vizShifted">Signal sculpté</span>
+                      <span data-i18n="studio.vizShifted">Voix sculptée</span>
                     </span>
                   </div>
-                  <span class="mono">48 kHz · PCM 32f</span>
+                  <span class="mono">48 kHz · Native Rust</span>
                 </div>
               </div>
 
-              <!-- Interactive Sliders & Latency Mode Controls -->
               <div class="studio-controls">
-                <!-- Pitch Control (-24 to +24 st) -->
                 <div class="control-block">
                   <div class="control-block__row">
                     <label for="studio-pitch" class="control-block__label" data-i18n="studio.pitchLabel">
@@ -376,7 +429,6 @@
                   </div>
                 </div>
 
-                <!-- Formants Control (-12 to +12 st) -->
                 <div class="control-block">
                   <div class="control-block__row">
                     <label for="studio-formant" class="control-block__label" data-i18n="studio.formantLabel">
@@ -402,28 +454,26 @@
                   </div>
                 </div>
 
-                <!-- Live / Studio Latency Mode Switch -->
                 <div class="control-block">
                   <span class="control-block__label" data-i18n="studio.latencyLabel">
-                    Mode Signalsmith Stretch
+                    Mode de traitement
                   </span>
-                  <div class="segmented" role="group" aria-label="Latency mode">
+                  <div class="segmented" role="group" aria-label="Mode de traitement">
                     <button type="button" class="segmented__btn" data-studio-mode="live" aria-pressed="true">
                       <span class="segmented__title" data-i18n="studio.modeLiveTitle">Live</span>
                       <span class="segmented__meta mono" data-i18n="studio.modeLiveMeta">
-                        ~42,7 ms interne · Jeu & RP
+                        Réactif · Idéal Garry’s Mod
                       </span>
                     </button>
                     <button type="button" class="segmented__btn" data-studio-mode="studio" aria-pressed="false">
                       <span class="segmented__title" data-i18n="studio.modeStudioTitle">Studio</span>
                       <span class="segmented__meta mono" data-i18n="studio.modeStudioMeta">
-                        ~100 ms interne · Qualité max
+                        Fidélité max · Dialogues posés
                       </span>
                     </button>
                   </div>
                 </div>
 
-                <!-- Preserve Formants + Reset -->
                 <div class="studio-actions-row">
                   <button
                     id="studio-preserve-btn"
@@ -442,7 +492,6 @@
               </div>
             </div>
 
-            <!-- Transparent Visual Preview Notice -->
             <div class="studio-disclaimer">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" />
@@ -450,255 +499,610 @@
                 <path d="M12 8h.01" />
               </svg>
               <span data-i18n="studio.disclaimer">
-                Aperçu visuel interactif — aucune synthèse audio n’est exécutée dans le navigateur :
-                le moteur WASAPI 48 kHz et Signalsmith Stretch tournent nativement en Rust dans
-                l’application Windows.
+                Aperçu visuel interactif — aucun son n’est traité dans le navigateur : le moteur
+                audio natif Rust tourne localement dans l’application Windows.
               </span>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 4. Architecture & Highlights -->
-      <section id="features" class="section">
+      <!-- 5. Dedicated Built-In Soundboard Section (#soundboard) -->
+      <section id="soundboard" class="section">
         <div class="container">
           <div class="section-header reveal">
-            <p class="section-eyebrow" data-i18n="features.eyebrow">Architecture</p>
-            <h2 class="section-title" data-i18n="features.title">
-              Pensé pour la légèreté, pas pour les compromis.
+            <p class="section-eyebrow" data-i18n="soundboard.eyebrow">Soundboard intégré</p>
+            <h2 class="section-title" data-i18n="soundboard.title">
+              Tes bruitages RP au bout des touches, sans logiciel en plus.
             </h2>
-            <p class="section-subtitle" data-i18n="features.subtitle">
-              Chaque couche de VOXLAB est optimisée pour coexister sereinement avec vos jeux,
-              Discord et OBS sans alourdir votre machine.
+            <p class="section-subtitle" data-i18n="soundboard.subtitle">
+              Déclenche une cloche de navire, une corne de brume ou un squelch radio en plein RP
+              sans quitter Garry’s Mod et sans jamais saturer le vocal.
             </p>
           </div>
 
-          <div class="features-grid">
-            <article class="glass-panel feature-card reveal">
-              <div class="feature-card__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="6" y="6" width="12" height="12" rx="2" />
-                  <path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3" />
-                </svg>
+          <div class="soundboard-layout">
+            <!-- Left: Interactive 4-Pad Visual Preview -->
+            <div class="glass-panel soundboard-deck reveal">
+              <div class="soundboard-deck__head">
+                <span class="soundboard-deck__title" data-i18n="soundboard.previewTitle">
+                  Aperçu visuel des pads
+                </span>
+                <span class="tag tag--accent" data-i18n="soundboard.previewBadge">
+                  Aperçu visuel
+                </span>
               </div>
-              <h3 class="feature-card__title" data-i18n="features.items.rust.title">
-                Moteur natif Rust + WASAPI
-              </h3>
-              <p class="feature-card__desc" data-i18n="features.items.rust.desc">
-                Pipeline lock-free 48 kHz basé sur des ring buffers SPSC (rtrb) et WebView2 via
-                Tauri v2. Zéro DSP en JavaScript et zéro garbage collector dans la boucle audio.
-              </p>
-              <span class="feature-card__meta mono" data-i18n="features.items.rust.meta">
-                Tauri v2 · cpal · rtrb · 0 DSP JS
-              </span>
-            </article>
 
-            <article class="glass-panel feature-card reveal">
-              <div class="feature-card__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M2 12c2.5-6 5.5-6 8 0s5.5 6 8 0 2.5-4 4-4" />
-                  <path d="M2 16c2.5-3 5.5-3 8 0s5.5 3 8 0" opacity="0.55" />
-                </svg>
+              <div class="soundboard-deck__toolbar">
+                <button
+                  id="soundboard-prelisten-btn"
+                  type="button"
+                  class="sb-toggle"
+                  aria-pressed="false"
+                  data-i18n="soundboard.prelistenBtn"
+                >
+                  Pré-écoute casque
+                </button>
+                <button
+                  id="soundboard-hold-btn"
+                  type="button"
+                  class="sb-toggle"
+                  aria-pressed="false"
+                  data-i18n="soundboard.holdBtn"
+                >
+                  Hold-to-Voice
+                </button>
+                <button
+                  id="soundboard-panic-btn"
+                  type="button"
+                  class="sb-panic"
+                  data-i18n="soundboard.panicBtn"
+                >
+                  Panique / HRP
+                </button>
               </div>
-              <h3 class="feature-card__title" data-i18n="features.items.pitch.title">
-                Custom Pitch & Formants
-              </h3>
-              <p class="feature-card__desc" data-i18n="features.items.pitch.desc">
-                Transposition spectrale temps réel via Signalsmith Stretch (C++17 natif) avec
-                bascule à chaud entre mode Live (~42,7 ms interne) et mode Studio (~100 ms, fidélité
-                max).
-              </p>
-              <span class="feature-card__meta mono" data-i18n="features.items.pitch.meta">
-                Signalsmith Stretch · Live / Studio
-              </span>
-            </article>
 
-            <article class="glass-panel feature-card reveal">
-              <div class="feature-card__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="9" y="3" width="6" height="11" rx="3" />
-                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" />
-                </svg>
+              <!-- 4 Interactive Visual Pads populated by soundboard.js -->
+              <div id="soundboard-pads" class="soundboard-pads"></div>
+
+              <div id="soundboard-status" class="soundboard-status mono" aria-live="polite"></div>
+
+              <p class="soundboard-deck__disclaimer" data-i18n="soundboard.previewDisclaimer">
+                Aperçu visuel interactif sans fichier audio externe — la lecture temps réel tourne
+                dans l’app Windows.
+              </p>
+            </div>
+
+            <!-- Right: Key Capabilities & Included Original RP/Pirate Sounds -->
+            <div class="soundboard-info reveal">
+              <div class="soundboard-points">
+                <article class="glass-panel sb-point">
+                  <h3 class="sb-point__title" data-i18n="soundboard.features.hotkeys.title">
+                    Raccourcis reconfigurables
+                  </h3>
+                  <p class="sb-point__desc" data-i18n="soundboard.features.hotkeys.desc">
+                    Choisis librement tes touches pour éviter tout conflit avec ton Push-to-Talk
+                    GMod ou tes binds de jeu.
+                  </p>
+                </article>
+
+                <article class="glass-panel sb-point">
+                  <h3 class="sb-point__title" data-i18n="soundboard.features.prelisten.title">
+                    Pré-écoute casque seule
+                  </h3>
+                  <p class="sb-point__desc" data-i18n="soundboard.features.prelisten.desc">
+                    Vérifie un son uniquement dans ton casque avant de le jouer sur le serveur.
+                  </p>
+                </article>
+
+                <article class="glass-panel sb-point">
+                  <h3 class="sb-point__title" data-i18n="soundboard.features.normalize.title">
+                    Normalisation anti-saturation
+                  </h3>
+                  <p class="sb-point__desc" data-i18n="soundboard.features.normalize.desc">
+                    Ajuste automatiquement le niveau sonore des clips pour préserver les oreilles
+                    des autres joueurs.
+                  </p>
+                </article>
+
+                <article class="glass-panel sb-point">
+                  <h3 class="sb-point__title" data-i18n="soundboard.features.controls.title">
+                    Hold-to-Voice & bouton Panique / HRP
+                  </h3>
+                  <p class="sb-point__desc" data-i18n="soundboard.features.controls.desc">
+                    Ne joue un son que tant que la touche est maintenue, ou coupe tout net en une
+                    fraction de seconde pour parler HRP.
+                  </p>
+                </article>
+
+                <article class="glass-panel sb-point sb-point--wide">
+                  <h3 class="sb-point__title" data-i18n="soundboard.features.import.title">
+                    Glisser-déposer .mp3 / .wav / .ogg
+                  </h3>
+                  <p class="sb-point__desc" data-i18n="soundboard.features.import.desc">
+                    Ajoute tes propres bruitages locaux en un geste — aucun compte ni envoi sur un
+                    serveur.
+                  </p>
+                </article>
               </div>
-              <h3 class="feature-card__title" data-i18n="features.items.cleanmic.title">
-                Clean Mic intégré
-              </h3>
-              <p class="feature-card__desc" data-i18n="features.items.cleanmic.desc">
-                Chaîne pré-traitement 10 ms sans allocation : filtre passe-haut 80 Hz, suppression
-                de bruit IA RNNoise, Noise Gate à hystérésis et limiteur anti-saturation -1 dBFS.
-              </p>
-              <span class="feature-card__meta mono" data-i18n="features.items.cleanmic.meta">
-                RNNoise · HPF 80 Hz · Gate · Limiter
-              </span>
-            </article>
 
-            <article class="glass-panel feature-card reveal">
-              <div class="feature-card__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z" />
-                  <path d="M12 12 20 7.5M12 12v9M12 12 4 7.5" />
-                </svg>
+              <div class="glass-panel soundboard-included">
+                <div class="soundboard-included__head">
+                  <h3 class="soundboard-included__title" data-i18n="soundboard.includedTitle">
+                    Sons RP originaux & synthétisés inclus par défaut
+                  </h3>
+                  <p class="soundboard-included__note" data-i18n="soundboard.includedNote">
+                    100 % originaux et générés localement — prêts dès le premier lancement.
+                  </p>
+                </div>
+                <ul class="soundboard-chips">
+                  <li data-i18n="soundboard.includedList.s1">Sonnerie originale façon escargot</li>
+                  <li data-i18n="soundboard.includedList.s2">Déclic mécanique</li>
+                  <li data-i18n="soundboard.includedList.s3">Cloche de navire</li>
+                  <li data-i18n="soundboard.includedList.s4">Corne de brume</li>
+                  <li data-i18n="soundboard.includedList.s5">Tonnerre</li>
+                  <li data-i18n="soundboard.includedList.s6">Squelch radio</li>
+                  <li data-i18n="soundboard.includedList.s7">Bip censure 1 kHz</li>
+                </ul>
               </div>
-              <h3 class="feature-card__title" data-i18n="features.items.packs.title">
-                Packs .voxpack & VoxCode
-              </h3>
-              <p class="feature-card__desc" data-i18n="features.items.packs.desc">
-                Téléchargez ou supprimez vos voix à la demande en un clic (catalogue SHA-256 prévu
-                au Jalon 4) et partagez instantanément une voix 100 % DSP sur Discord via un simple
-                texte VOX1:.
-              </p>
-              <span class="feature-card__meta mono" data-i18n="features.items.packs.meta">
-                ZIP sécurisé · VoxCode VOX1:
-              </span>
-            </article>
-
-            <article class="glass-panel feature-card reveal">
-              <div class="feature-card__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M4 6h16M4 12h10M4 18h7" />
-                  <circle cx="17" cy="15" r="3" />
-                  <path d="m19.5 17.5 2 2" />
-                </svg>
-              </div>
-              <h3 class="feature-card__title" data-i18n="features.items.gaming.title">
-                Outils Gaming & RP
-              </h3>
-              <p class="feature-card__desc" data-i18n="features.items.gaming.desc">
-                Voice Lab avec boucle de test 4 s et enregistreur .wav, Mode Patate (10 Hz),
-                raccourcis globaux et mode System Tray 0 % GPU (Jalon 5), plus overlay In-Game sans
-                injection DLL prévu en V1.5.
-              </p>
-              <span class="feature-card__meta mono" data-i18n="features.items.gaming.meta">
-                Boucle 4 s · Hotkeys · Tray · Overlay V1.5
-              </span>
-            </article>
-
-            <article class="glass-panel feature-card reveal">
-              <div class="feature-card__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 3 5 6v6c0 4.6 3 8.1 7 9 4-.9 7-4.4 7-9V6l-7-3Z" />
-                  <path d="m9 12 2 2 4-4" />
-                </svg>
-              </div>
-              <h3 class="feature-card__title" data-i18n="features.items.opensource.title">
-                Open-Source MIT & Anti-Cheat Safe
-              </h3>
-              <p class="feature-card__desc" data-i18n="features.items.opensource.desc">
-                Zéro compte utilisateur, zéro audio envoyé dans le cloud, zéro télémétrie. Le
-                routage s’appuie sur VB-CABLE signé Microsoft afin de rester compatible avec les
-                systèmes anti-cheats.
-              </p>
-              <span class="feature-card__meta mono" data-i18n="features.items.opensource.meta">
-                Licence MIT · Local-only · VB-CABLE signé
-              </span>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- 5. Voice Catalog Preview (Live + Fallback) -->
-      <section id="voices" class="section">
-        <div class="container">
-          <div class="section-header reveal">
-            <p class="section-eyebrow" data-i18n="catalog.eyebrow">Catalogue de voix</p>
-            <h2 class="section-title" data-i18n="catalog.title">
-              15 voix conçues pour le RP et le vocal.
-            </h2>
-            <p class="section-subtitle" data-i18n="catalog.subtitle">
-              Architecture modulaire à 13 effets DSP : ne téléchargez que les packs dont vous avez
-              besoin, ou façonnez les vôtres dans le Voice Lab.
-            </p>
-          </div>
-
-          <div class="catalog-toolbar reveal">
-            <div
-              id="catalog-filters"
-              class="catalog-filters"
-              role="group"
-              aria-label="Filtrer par catégorie"
-            ></div>
-
-            <div class="catalog-status">
-              <span id="catalog-status-badge" class="tag tag--accent">
-                Aperçu du catalogue de lancement
-              </span>
-              <span id="catalog-count" class="tag mono">15 voix</span>
             </div>
           </div>
-
-          <div id="voices-grid" class="voices-grid" aria-live="polite"></div>
         </div>
       </section>
 
-      <!-- 6. 3-Step Installation Guide -->
-      <section id="install" class="section">
+      <!-- 6. Interactive Audio Routing Diagram & 3-Step Garry's Mod Guide (#guide-gmod) -->
+      <section id="guide-gmod" class="section">
         <div class="container">
           <div class="section-header section-header--center reveal">
-            <p class="section-eyebrow" data-i18n="install.eyebrow">Prise en main</p>
-            <h2 class="section-title" data-i18n="install.title">Opérationnel en trois étapes.</h2>
-            <p class="section-subtitle" data-i18n="install.subtitle">
-              Un assistant intégré vous guide de l’installation jusqu’à la sélection du micro
-              virtuel dans vos jeux et logiciels vocaux.
+            <p class="section-eyebrow" data-i18n="guide.eyebrow">Guide Garry’s Mod</p>
+            <h2 class="section-title" data-i18n="guide.title">Prêt à jouer en 3 étapes concrètes.</h2>
+            <p class="section-subtitle" data-i18n="guide.subtitle">
+              Comprends en un coup d’œil le trajet de ta voix, puis règle ton micro Steam une seule
+              fois : Garry’s Mod le reprend automatiquement.
             </p>
           </div>
 
+          <!-- Interactive Clickable Audio Routing Diagram -->
+          <div id="audio-flow" class="glass-panel audio-flow reveal">
+            <div class="audio-flow__head">
+              <div>
+                <h3 class="audio-flow__title" data-i18n="guide.flow.title">
+                  Trajet audio en temps réel
+                </h3>
+                <p class="audio-flow__hint" data-i18n="guide.flow.hint">
+                  Clique sur une étape pour voir son rôle
+                </p>
+              </div>
+              <button
+                id="audio-flow-hrp-btn"
+                type="button"
+                class="sb-toggle"
+                aria-pressed="false"
+                data-i18n="guide.flow.hrpBtn"
+              >
+                Tester le contournement HRP
+              </button>
+            </div>
+
+            <div class="audio-flow__chain" role="group" aria-label="Trajet du signal audio">
+              <button type="button" class="flow-node" data-flow-stage="mic" aria-pressed="false">
+                <span class="flow-node__index mono">01</span>
+                <span class="flow-node__label" data-i18n="guide.flow.nodes.mic">Micro</span>
+              </button>
+              <span class="flow-arrow" aria-hidden="true">→</span>
+              <button type="button" class="flow-node" data-flow-stage="clean" aria-pressed="false">
+                <span class="flow-node__index mono">02</span>
+                <span class="flow-node__label" data-i18n="guide.flow.nodes.clean">Clean Mic</span>
+              </button>
+              <span class="flow-arrow" aria-hidden="true">→</span>
+              <button type="button" class="flow-node" data-flow-stage="dsp" aria-pressed="true">
+                <span class="flow-node__index mono">03</span>
+                <span class="flow-node__label" data-i18n="guide.flow.nodes.dsp">
+                  Rack DSP / Soundboard
+                </span>
+              </button>
+              <span class="flow-arrow" aria-hidden="true">→</span>
+              <button type="button" class="flow-node" data-flow-stage="vbcable" aria-pressed="false">
+                <span class="flow-node__index mono">04</span>
+                <span class="flow-node__label" data-i18n="guide.flow.nodes.vbcable">VoxLab Mic</span>
+              </button>
+              <span class="flow-arrow" aria-hidden="true">→</span>
+              <button type="button" class="flow-node" data-flow-stage="gmod" aria-pressed="false">
+                <span class="flow-node__index mono">05</span>
+                <span class="flow-node__label" data-i18n="guide.flow.nodes.gmod">Steam / GMod</span>
+              </button>
+            </div>
+
+            <div class="audio-flow__detail" aria-live="polite">
+              <div class="audio-flow__detail-top">
+                <span id="audio-flow-stage-badge" class="tag tag--accent mono">Étape 3 / 5</span>
+                <h4 id="audio-flow-stage-title" class="audio-flow__detail-title"></h4>
+              </div>
+              <p id="audio-flow-stage-desc" class="audio-flow__detail-desc"></p>
+              <p id="audio-flow-hrp-note" class="audio-flow__hrp-note"></p>
+            </div>
+          </div>
+
+          <!-- 3 Concrete Steps for Garry's Mod -->
           <div class="steps-grid">
             <article class="glass-panel step-card reveal">
               <span class="step-card__num mono" aria-hidden="true">01</span>
-              <h3 class="step-card__title" data-i18n="install.steps.s1.title">Installer VOXLAB</h3>
-              <p class="step-card__desc" data-i18n="install.steps.s1.desc">
-                Installez la version Windows (.exe / .msi) ou décompressez l’archive Portable.
-                Ajoutez un simple fichier vide portable.flag pour stocker la configuration dans
-                ./data/config.json.
+              <h3 class="step-card__title" data-i18n="guide.steps.s1.title">Installer VOXLAB</h3>
+              <p class="step-card__desc" data-i18n="guide.steps.s1.desc">
+                Lance l’installateur Windows (.exe) ou décompresse la version portable (.zip) dans
+                le dossier de ton choix.
               </p>
-              <code class="step-card__code mono" data-i18n="install.steps.s1.code">
-                portable.flag -> ./data/config.json
+              <code class="step-card__code mono" data-i18n="guide.steps.s1.code">
+                VOXLAB-Setup.exe · ou Portable .zip
               </code>
             </article>
 
             <article class="glass-panel step-card reveal">
               <span class="step-card__num mono" aria-hidden="true">02</span>
-              <h3 class="step-card__title" data-i18n="install.steps.s2.title">
-                Configurer VB-CABLE
+              <h3 class="step-card__title" data-i18n="guide.steps.s2.title">
+                Activer VB-CABLE via l’assistant
               </h3>
-              <p class="step-card__desc" data-i18n="install.steps.s2.desc">
-                Ouvrez l’assistant VB-CABLE intégré à VOXLAB pour installer le pilote signé
-                Microsoft (via winget ou vb-audio.com) et renommer optionnellement la sortie en
-                VoxLab Microphone.
+              <p class="step-card__desc" data-i18n="guide.steps.s2.desc">
+                Dans VOXLAB, suis l’assistant intégré pour activer le câble audio signé Microsoft —
+                il apparaît ensuite proprement sous le nom « VoxLab Microphone ».
               </p>
-              <code class="step-card__code mono" data-i18n="install.steps.s2.code">
-                CABLE Output -> VoxLab Microphone
+              <code class="step-card__code mono" data-i18n="guide.steps.s2.code">
+                Assistant intégré → VoxLab Microphone
               </code>
             </article>
 
             <article class="glass-panel step-card reveal">
               <span class="step-card__num mono" aria-hidden="true">03</span>
-              <h3 class="step-card__title" data-i18n="install.steps.s3.title">
-                Sélectionner dans vos apps
+              <h3 class="step-card__title" data-i18n="guide.steps.s3.title">
+                Choisir VoxLab Microphone dans Steam
               </h3>
-              <p class="step-card__desc" data-i18n="install.steps.s3.desc">
-                Choisissez VoxLab Microphone comme périphérique d’entrée dans Discord, Garry’s Mod,
-                Steam ou OBS Studio. Votre voix traitée est prête en temps réel.
+              <p class="step-card__desc" data-i18n="guide.steps.s3.desc">
+                Ouvre Steam → Amis & Chat → Paramètres → Voix et sélectionne « VoxLab Microphone »
+                (et comme micro par défaut Windows si besoin). Garry’s Mod l’utilise aussitôt.
               </p>
-              <code class="step-card__code mono" data-i18n="install.steps.s3.code">
-                Discord · Garry’s Mod · Steam · OBS
+              <code class="step-card__code mono" data-i18n="guide.steps.s3.code">
+                Steam → Voix → VoxLab Microphone
               </code>
             </article>
           </div>
         </div>
       </section>
 
-      <!-- 7. Concise Accordion FAQ -->
+      <!-- 7. Client-Side VoxCode Inspector (#voxcode) -->
+      <section id="voxcode" class="section">
+        <div class="container">
+          <div class="section-header reveal">
+            <p class="section-eyebrow" data-i18n="voxcode.eyebrow">Inspecteur VoxCode</p>
+            <h2 class="section-title" data-i18n="voxcode.title">
+              Vérifie un code VOX1: avant de l’importer.
+            </h2>
+            <p class="section-subtitle" data-i18n="voxcode.subtitle">
+              Un joueur partage une voix sur Discord sous forme de texte VOX1: ? Colle-le ici pour
+              inspecter instantanément son nom, ses réglages et ses effets — 100 % localement dans
+              ton navigateur.
+            </p>
+          </div>
+
+          <div class="glass-panel voxcode-panel reveal">
+            <div class="voxcode-input-col">
+              <label for="voxcode-input" class="voxcode-label" data-i18n="voxcode.inputLabel">
+                Code VoxCode (VOX1:...)
+              </label>
+              <textarea
+                id="voxcode-input"
+                class="voxcode-textarea mono"
+                rows="5"
+                spellcheck="false"
+                data-i18n-placeholder="voxcode.placeholder"
+                placeholder="Colle ici un code commençant par VOX1:…"
+              ></textarea>
+
+              <div class="voxcode-actions">
+                <button
+                  id="voxcode-inspect-btn"
+                  type="button"
+                  class="btn btn--primary btn--sm"
+                  data-i18n="voxcode.inspect"
+                >
+                  Inspecter
+                </button>
+                <button
+                  id="voxcode-example-btn"
+                  type="button"
+                  class="btn btn--secondary btn--sm"
+                  data-i18n="voxcode.example"
+                >
+                  Tester un exemple
+                </button>
+                <button
+                  id="voxcode-copy-btn"
+                  type="button"
+                  class="btn btn--ghost"
+                >
+                  <span data-copy-label data-i18n="voxcode.copy">Copier</span>
+                </button>
+                <button
+                  id="voxcode-clear-btn"
+                  type="button"
+                  class="btn btn--ghost"
+                  data-i18n="voxcode.clear"
+                >
+                  Effacer
+                </button>
+              </div>
+
+              <p class="voxcode-privacy" data-i18n="voxcode.privacyNote">
+                Décodage local (Base64URL + Deflate) — rien n’est envoyé sur un serveur.
+              </p>
+            </div>
+
+            <div id="voxcode-output" class="voxcode-output voxcode-output--idle" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. "Sans piège", Quoi de neuf & Mini-Roadmap -->
+      <section id="sans-piege" class="section">
+        <div class="container">
+          <div class="section-header reveal">
+            <p class="section-eyebrow" data-i18n="trust.eyebrow">Sans piège</p>
+            <h2 class="section-title" data-i18n="trust.title">Ce que VOXLAB ne fait pas.</h2>
+            <p class="section-subtitle" data-i18n="trust.subtitle">
+              Pas de mauvaises surprises après l’installation : un outil sobre, local et transparent,
+              pensé par et pour des joueurs RP.
+            </p>
+          </div>
+
+          <div class="trust-grid">
+            <article class="glass-panel trust-card reveal">
+              <span class="trust-card__mark" aria-hidden="true">✕</span>
+              <h3 class="trust-card__title" data-i18n="trust.items.noAccount.title">Sans compte</h3>
+              <p class="trust-card__desc" data-i18n="trust.items.noAccount.desc">
+                Aucune inscription ni connexion obligatoire pour changer ta voix ou lancer le
+                Soundboard.
+              </p>
+            </article>
+
+            <article class="glass-panel trust-card reveal">
+              <span class="trust-card__mark" aria-hidden="true">✕</span>
+              <h3 class="trust-card__title" data-i18n="trust.items.noSub.title">Sans abonnement</h3>
+              <p class="trust-card__desc" data-i18n="trust.items.noSub.desc">
+                Gratuit et open-source sous licence MIT — pas de voix bloquées derrière un paywall.
+              </p>
+            </article>
+
+            <article class="glass-panel trust-card reveal">
+              <span class="trust-card__mark" aria-hidden="true">✕</span>
+              <h3 class="trust-card__title" data-i18n="trust.items.noAds.title">Sans publicité</h3>
+              <p class="trust-card__desc" data-i18n="trust.items.noAds.desc">
+                Zéro bannière, zéro pop-up promotionnel et zéro logiciel tiers caché dans
+                l’installeur.
+              </p>
+            </article>
+
+            <article class="glass-panel trust-card reveal">
+              <span class="trust-card__mark" aria-hidden="true">✕</span>
+              <h3 class="trust-card__title" data-i18n="trust.items.noTelemetry.title">
+                Sans télémétrie
+              </h3>
+              <p class="trust-card__desc" data-i18n="trust.items.noTelemetry.desc">
+                Tout le traitement audio reste sur ton PC. Aucun extrait vocal ni statistique n’est
+                collecté.
+              </p>
+            </article>
+
+            <article class="glass-panel trust-card reveal">
+              <span class="trust-card__mark" aria-hidden="true">✕</span>
+              <h3 class="trust-card__title" data-i18n="trust.items.noKernel.title">
+                Sans pilote noyau non signé
+              </h3>
+              <p class="trust-card__desc" data-i18n="trust.items.noKernel.desc">
+                S’appuie sur VB-CABLE signé Microsoft et n’injecte aucune DLL — respectueux des
+                anti-cheats.
+              </p>
+            </article>
+          </div>
+
+          <!-- What's New (live API) + 3-Step Mini-Roadmap -->
+          <div id="roadmap" class="updates-roadmap-grid">
+            <div id="whats-new-card" class="glass-panel whats-new-card reveal" aria-live="polite"></div>
+
+            <div class="glass-panel roadmap-card reveal">
+              <div class="roadmap-card__head">
+                <h3 class="roadmap-card__title" data-i18n="roadmap.title">Feuille de route</h3>
+                <p class="roadmap-card__subtitle" data-i18n="roadmap.subtitle">
+                  Trois étapes claires, sans promesses floues.
+                </p>
+              </div>
+
+              <ol class="roadmap-list">
+                <li class="roadmap-step is-current">
+                  <div class="roadmap-step__top">
+                    <span class="tag tag--accent mono" data-i18n="roadmap.v1.tag">v1.0</span>
+                    <span class="roadmap-step__status" data-i18n="roadmap.v1.status">
+                      En finalisation
+                    </span>
+                  </div>
+                  <h4 class="roadmap-step__title" data-i18n="roadmap.v1.title">
+                    Studio, Soundboard & GMod
+                  </h4>
+                  <p class="roadmap-step__desc" data-i18n="roadmap.v1.desc">
+                    Voix temps réel, Clean Mic, Soundboard intégré, packs .voxpack, VoxCode et
+                    assistant VB-CABLE.
+                  </p>
+                </li>
+
+                <li class="roadmap-step">
+                  <div class="roadmap-step__top">
+                    <span class="tag mono" data-i18n="roadmap.v15.tag">v1.5</span>
+                    <span class="roadmap-step__status" data-i18n="roadmap.v15.status">Prévue</span>
+                  </div>
+                  <h4 class="roadmap-step__title" data-i18n="roadmap.v15.title">
+                    Auto-détection gmod.exe & overlay léger
+                  </h4>
+                  <p class="roadmap-step__desc" data-i18n="roadmap.v15.desc">
+                    Activation automatique de ton profil au lancement de Garry’s Mod et indicateur
+                    discret en jeu sans injection DLL.
+                  </p>
+                </li>
+
+                <li class="roadmap-step">
+                  <div class="roadmap-step__top">
+                    <span class="tag mono" data-i18n="roadmap.v2.tag">v2.0</span>
+                    <span class="roadmap-step__status" data-i18n="roadmap.v2.status">Vision</span>
+                  </div>
+                  <h4 class="roadmap-step__title" data-i18n="roadmap.v2.title">
+                    Télécommande Wi-Fi & Stream Deck
+                  </h4>
+                  <p class="roadmap-step__desc" data-i18n="roadmap.v2.desc">
+                    Pilote tes voix et tes pads depuis ton téléphone sur le réseau local ou depuis
+                    un Stream Deck.
+                  </p>
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. Voice & Sound Requests via Discord or Email (#demander-une-voix, NO GitHub) -->
+      <section id="demander-une-voix" class="section">
+        <div class="container">
+          <div class="section-header section-header--center reveal">
+            <p class="section-eyebrow" data-i18n="contact.eyebrow">Communauté & idées</p>
+            <h2 class="section-title" data-i18n="contact.title">Demander une voix ou un son</h2>
+            <p class="section-subtitle" data-i18n="contact.subtitle">
+              Il te manque une voix précise pour ton serveur RP ou un bruitage original pour le
+              Soundboard ? Envoie ton idée directement sur Discord ou par email — sans passer par
+              GitHub.
+            </p>
+          </div>
+
+          <div class="contact-grid">
+            <!-- Card 1: Discord -->
+            <article class="glass-panel contact-card contact-card--discord reveal">
+              <div class="contact-card__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M19.27 5.33A17.2 17.2 0 0 0 15.02 4a12 12 0 0 0-.54 1.11 16 16 0 0 0-4.96 0A12 12 0 0 0 8.98 4a17.2 17.2 0 0 0-4.25 1.33C2.03 9.35 1.3 13.27 1.66 17.13a17.4 17.4 0 0 0 5.21 2.64 12.7 12.7 0 0 0 1.12-1.82 11.4 11.4 0 0 1-1.76-.84c.15-.11.29-.22.43-.34 3.39 1.56 7.07 1.56 10.42 0 .14.12.28.23.43.34-.56.33-1.15.61-1.77.84.32.64.7 1.25 1.12 1.82a17.4 17.4 0 0 0 5.21-2.64c.43-4.47-.73-8.35-2.8-11.8ZM8.68 14.76c-1.02 0-1.86-.94-1.86-2.09s.82-2.1 1.86-2.1c1.05 0 1.88.95 1.86 2.1 0 1.15-.82 2.09-1.86 2.09Zm6.64 0c-1.02 0-1.86-.94-1.86-2.09s.82-2.1 1.86-2.1c1.05 0 1.88.95 1.86 2.1 0 1.15-.81 2.09-1.86 2.09Z"/>
+                </svg>
+              </div>
+
+              <h3 class="contact-card__title" data-i18n="contact.discord.title">Via Discord</h3>
+              <p class="contact-card__desc" data-i18n="contact.discord.desc">
+                Ajoute the_ulcram sur Discord pour m’envoyer ton idée de voix ou de son.
+              </p>
+
+              <div class="discord-handle-box">
+                <span class="discord-handle-box__label" data-i18n="contact.discord.handleLabel">
+                  Pseudo Discord
+                </span>
+                <code id="contact-discord-handle" class="discord-handle-box__value mono"></code>
+              </div>
+
+              <div class="contact-card__actions">
+                <button id="contact-discord-copy" type="button" class="btn btn--primary">
+                  <span data-btn-label data-i18n="contact.discord.copyBtn">
+                    Copier le pseudo Discord
+                  </span>
+                </button>
+                <div id="contact-discord-direct" class="contact-discord-direct"></div>
+              </div>
+            </article>
+
+            <!-- Card 2: Email Form (address assembled dynamically in JS) -->
+            <article class="glass-panel contact-card contact-card--email reveal">
+              <div class="contact-card__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="5" width="18" height="14" rx="2" />
+                  <path d="m4 7 8 6 8-6" />
+                </svg>
+              </div>
+
+              <h3 class="contact-card__title" data-i18n="contact.form.title">Par Email</h3>
+              <p class="contact-card__desc" data-i18n="contact.form.desc">
+                Décris brièvement ton idée : le bouton ouvre ton application mail pré-remplie, ou
+                copie directement l’adresse et le message.
+              </p>
+
+              <form id="contact-email-form" class="contact-form" novalidate>
+                <div class="form-row">
+                  <div class="form-field">
+                    <label for="contact-pseudo" class="form-label" data-i18n="contact.form.pseudoLabel">
+                      Ton pseudo (optionnel)
+                    </label>
+                    <input
+                      id="contact-pseudo"
+                      type="text"
+                      class="form-input"
+                      maxlength="48"
+                      data-i18n-placeholder="contact.form.pseudoPlaceholder"
+                      placeholder="Ex. Capitaine_M"
+                    />
+                  </div>
+
+                  <fieldset class="form-field form-fieldset">
+                    <legend class="form-label" data-i18n="contact.form.typeLabel">
+                      Type de suggestion
+                    </legend>
+                    <div class="kind-pills">
+                      <label class="kind-pill">
+                        <input type="radio" name="suggestion-kind" value="voice" checked />
+                        <span data-i18n="contact.form.typeVoice">Voix</span>
+                      </label>
+                      <label class="kind-pill">
+                        <input type="radio" name="suggestion-kind" value="soundboard" />
+                        <span data-i18n="contact.form.typeSoundboard">Soundboard</span>
+                      </label>
+                    </div>
+                  </fieldset>
+                </div>
+
+                <div class="form-field">
+                  <label for="contact-desc" class="form-label" data-i18n="contact.form.descLabel">
+                    Ton idée de voix ou de son
+                  </label>
+                  <textarea
+                    id="contact-desc"
+                    class="form-input form-textarea"
+                    rows="3"
+                    maxlength="800"
+                    required
+                    data-i18n-placeholder="contact.form.descPlaceholder"
+                    placeholder="Ex. Une voix radio de sous-marin avec un léger écho métallique, ou un bruitage de porte blindée…"
+                  ></textarea>
+                </div>
+
+                <div class="contact-form__actions">
+                  <button type="submit" class="btn btn--primary" data-i18n="contact.form.submitBtn">
+                    Ouvrir mon client mail
+                  </button>
+                  <button id="contact-copy-email" type="button" class="btn btn--secondary btn--sm">
+                    <span data-btn-label data-i18n="contact.form.copyEmail">Copier le mail</span>
+                  </button>
+                  <button id="contact-copy-msg" type="button" class="btn btn--ghost">
+                    <span data-btn-label data-i18n="contact.form.copyMsg">Copier le message</span>
+                  </button>
+                </div>
+
+                <div class="contact-form__meta">
+                  <code id="contact-email-display" class="mono"></code>
+                </div>
+                <p id="contact-form-feedback" class="contact-feedback" aria-live="polite"></p>
+              </form>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10. Short GMod FAQ Accordion -->
       <section id="faq" class="section">
         <div class="container">
           <div class="section-header section-header--center reveal">
-            <p class="section-eyebrow" data-i18n="faq.eyebrow">Questions fréquentes</p>
-            <h2 class="section-title" data-i18n="faq.title">
-              Transparent sur l’architecture et la sécurité.
-            </h2>
+            <p class="section-eyebrow" data-i18n="faq.eyebrow">Questions rapides</p>
+            <h2 class="section-title" data-i18n="faq.title">L’essentiel avant d’installer.</h2>
             <p class="section-subtitle" data-i18n="faq.subtitle">
-              Les choix techniques derrière VOXLAB, expliqués sans jargon inutile ni promesses
-              gonflées.
+              Des réponses courtes et franches sur la compatibilité Garry’s Mod, VB-CABLE et les
+              performances.
             </p>
           </div>
 
@@ -710,9 +1114,7 @@
                 aria-expanded="true"
                 aria-controls="faq-panel-1"
               >
-                <span data-i18n="faq.items.q1.q">
-                  Pourquoi passer par VB-CABLE plutôt qu’un pilote maison non signé ?
-                </span>
+                <span data-i18n="faq.items.q1.q">Pourquoi VOXLAB utilise VB-CABLE ?</span>
                 <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m6 9 6 6 6-6" />
                 </svg>
@@ -731,7 +1133,9 @@
                 aria-expanded="false"
                 aria-controls="faq-panel-2"
               >
-                <span data-i18n="faq.items.q2.q">Est-ce sûr vis-à-vis des anti-cheats ?</span>
+                <span data-i18n="faq.items.q2.q">
+                  Est-ce sans risque avec les anti-cheats de Garry’s Mod et Steam ?
+                </span>
                 <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m6 9 6 6 6-6" />
                 </svg>
@@ -750,7 +1154,7 @@
                 aria-expanded="false"
                 aria-controls="faq-panel-3"
               >
-                <span data-i18n="faq.items.q3.q">Est-ce vraiment gratuit et open-source ?</span>
+                <span data-i18n="faq.items.q3.q">Quel est l’impact sur mes FPS dans Garry’s Mod ?</span>
                 <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m6 9 6 6 6-6" />
                 </svg>
@@ -770,7 +1174,7 @@
                 aria-controls="faq-panel-4"
               >
                 <span data-i18n="faq.items.q4.q">
-                  Que faire si Windows SmartScreen affiche un avertissement ?
+                  Comment reparler normalement en HRP rapidement ?
                 </span>
                 <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m6 9 6 6 6-6" />
@@ -782,33 +1186,12 @@
                 </div>
               </div>
             </article>
-
-            <article class="glass-panel faq-item reveal" data-open="false">
-              <button
-                type="button"
-                class="faq-trigger"
-                aria-expanded="false"
-                aria-controls="faq-panel-5"
-              >
-                <span data-i18n="faq.items.q5.q">
-                  Quel sera l’impact sur les performances en jeu ?
-                </span>
-                <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
-              </button>
-              <div id="faq-panel-5" class="faq-panel">
-                <div class="faq-panel__inner">
-                  <p class="faq-panel__content" data-i18n="faq.items.q5.a"></p>
-                </div>
-              </div>
-            </article>
           </div>
         </div>
       </section>
     </main>
 
-    <!-- 8. Minimalist Footer -->
+    <!-- 11. Minimalist Footer with Discreet Technical Links & Share Kit -->
     <footer class="site-footer">
       <div class="container">
         <div class="footer-grid">
@@ -817,12 +1200,15 @@
               <span data-vox-logo="horizontal"></span>
             </a>
             <p class="footer-brand__meta" data-i18n="footer.meta">
-              Studio vocal open-source pour Windows 10/11 sous licence MIT. Zéro compte, zéro
-              cookie, zéro télémétrie.
+              Modificateur de voix & Soundboard open-source pour Garry’s Mod RP (Windows 10/11).
+              Licence MIT · Zéro compte · Zéro télémétrie.
             </p>
           </div>
 
           <ul class="footer-links">
+            <li>
+              <a href="#demander-une-voix" data-i18n="footer.request">Demander une voix</a>
+            </li>
             <li>
               <a
                 href="https://github.com/CyprienCAV/voxlab/issues/new?template=bug_report.yml"
@@ -835,35 +1221,61 @@
             </li>
             <li>
               <a
-                href="https://github.com/CyprienCAV/voxlab/issues/new?template=feature_request.yml"
-                target="_blank"
-                rel="noopener noreferrer"
-                data-i18n="footer.idea"
-              >
-                Proposer une idée
-              </a>
-            </li>
-            <li>
-              <a
-                href="https://github.com/CyprienCAV/voxlab/issues/new?template=voice_request.yml"
-                target="_blank"
-                rel="noopener noreferrer"
-                data-i18n="footer.voice"
-              >
-                Demander une voix
-              </a>
-            </li>
-            <li>
-              <a
                 href="https://github.com/CyprienCAV/voxlab"
                 target="_blank"
                 rel="noopener noreferrer"
                 data-i18n="footer.source"
               >
-                Code source GitHub
+                Code source
               </a>
             </li>
+            <li>
+              <a
+                href="https://github.com/CyprienCAV/voxlab/blob/main/LICENSE"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-i18n="footer.license"
+              >
+                Licence MIT
+              </a>
+            </li>
+            <li>
+              <button
+                id="share-kit-toggle"
+                type="button"
+                class="footer-link-btn"
+                aria-expanded="false"
+                aria-controls="share-kit-panel"
+                data-i18n="footer.shareKit"
+              >
+                Kit de partage
+              </button>
+            </li>
           </ul>
+        </div>
+
+        <!-- Discreet Share Kit Drawer (SVG logo + 2-line copyable description) -->
+        <div id="share-kit-panel" class="glass-panel share-kit" hidden>
+          <div class="share-kit__logo" data-vox-logo="mark"></div>
+          <div class="share-kit__body">
+            <div class="share-kit__head">
+              <h3 class="share-kit__title" data-i18n="shareKit.title">Kit de partage rapide</h3>
+              <p class="share-kit__subtitle" data-i18n="shareKit.subtitle">
+                Pour présenter VOXLAB sur un serveur RP, un forum ou une fiche communautaire.
+              </p>
+            </div>
+            <p class="share-kit__quote" data-i18n="shareKit.descText"></p>
+            <div class="share-kit__actions">
+              <button id="share-kit-copy-svg" type="button" class="btn btn--secondary btn--sm">
+                <span data-btn-label data-i18n="shareKit.copySvg">Copier le logo SVG</span>
+              </button>
+              <button id="share-kit-copy-desc" type="button" class="btn btn--ghost">
+                <span data-btn-label data-i18n="shareKit.copyDesc">
+                  Copier la description (2 lignes)
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="footer-bottom">
