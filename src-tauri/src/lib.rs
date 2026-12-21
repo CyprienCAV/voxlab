@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod config;
 
+use audio::engine::AudioEngineState;
 use audio::monitor::AudioMonitorState;
 use config::ConfigState;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -56,10 +57,12 @@ fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
 pub fn run() {
     let config_state = ConfigState::load_or_init();
     let initial_lang = config_state.language();
+    let engine_state = AudioEngineState::from_config_state(&config_state);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(config_state)
+        .manage(engine_state)
         .manage(AudioMonitorState::default())
         .setup(move |app| {
             let app_handle = app.handle();
@@ -72,6 +75,8 @@ pub fn run() {
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "show" => show_main_window(app),
                     "quit" => {
+                        let engine = app.state::<AudioEngineState>();
+                        engine.stop(Some(app));
                         let monitor = app.state::<AudioMonitorState>();
                         monitor.stop(Some(app));
                         app.exit(0);
@@ -108,13 +113,20 @@ pub fn run() {
                     .unwrap_or(false);
 
                 if should_minimize {
+                    // Keep the real-time voice engine running while minimized in the System Tray;
+                    // only stop any idle SettingsPage input monitor.
                     api.prevent_close();
+                    if let Some(monitor) = app.try_state::<AudioMonitorState>() {
+                        monitor.stop(None);
+                    }
+                    let _ = window.hide();
+                } else {
+                    if let Some(engine) = app.try_state::<AudioEngineState>() {
+                        engine.stop(Some(app));
+                    }
                     if let Some(monitor) = app.try_state::<AudioMonitorState>() {
                         monitor.stop(Some(app));
                     }
-                    let _ = window.hide();
-                } else if let Some(monitor) = app.try_state::<AudioMonitorState>() {
-                    monitor.stop(Some(app));
                 }
             }
         })
@@ -129,6 +141,14 @@ pub fn run() {
             audio::vbcable::restore_vbcable_names,
             audio::monitor::start_input_monitor,
             audio::monitor::stop_input_monitor,
+            audio::engine::start_engine,
+            audio::engine::stop_engine,
+            audio::engine::set_engine_params,
+            audio::engine::set_bypass_hrp,
+            audio::engine::set_monitor_enabled,
+            audio::engine::get_engine_state,
+            audio::engine::get_mic_profile,
+            audio::engine::save_mic_profile,
             open_external_url,
         ])
         .run(tauri::generate_context!())

@@ -1,3 +1,4 @@
+use super::engine::AudioEngineState;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, State};
@@ -55,12 +56,20 @@ impl AudioMonitorState {
 pub fn start_input_monitor(
     app: AppHandle,
     state: State<'_, AudioMonitorState>,
+    engine: State<'_, AudioEngineState>,
     device_id: Option<String>,
     refresh_hz: Option<u32>,
 ) -> Result<(), String> {
     let clamped_hz = refresh_hz.unwrap_or(30).clamp(5, 60);
 
-    // Stop any existing monitor before starting a new stream.
+    // If the full Milestone 2 audio engine is already running, reuse its live `audio-level`
+    // telemetry stream instead of opening a duplicate WASAPI capture handle on the microphone.
+    if engine.is_running() {
+        engine.set_telemetry_refresh_hz(clamped_hz);
+        state.stop(None);
+        return Ok(());
+    }
+
     state.stop(None);
 
     let handle = platform::start_monitor(app, device_id, clamped_hz)?;
@@ -76,8 +85,13 @@ pub fn start_input_monitor(
 pub fn stop_input_monitor(
     app: AppHandle,
     state: State<'_, AudioMonitorState>,
+    engine: State<'_, AudioEngineState>,
 ) -> Result<(), String> {
-    state.stop(Some(&app));
+    if engine.is_running() {
+        state.stop(None);
+    } else {
+        state.stop(Some(&app));
+    }
     Ok(())
 }
 
@@ -128,11 +142,8 @@ mod platform {
     }
 
     #[inline]
-    fn process_samples<T: Sample>(
-        data: &[T],
-        rms_acc: &AtomicU32,
-        peak_acc: &AtomicU32,
-    ) where
+    fn process_samples<T: Sample>(data: &[T], rms_acc: &AtomicU32, peak_acc: &AtomicU32)
+    where
         f32: FromSample<T>,
     {
         if data.is_empty() {
@@ -178,7 +189,9 @@ mod platform {
 
                 for dev in cpal_devices {
                     if let Ok(name) = dev.name() {
-                        if name == target.name || (!target.device_desc.is_empty() && name == target.device_desc) {
+                        if name == target.name
+                            || (!target.device_desc.is_empty() && name == target.device_desc)
+                        {
                             return Ok(dev);
                         }
                     }
@@ -355,7 +368,6 @@ mod platform {
         pub fn stop(self) {}
     }
 
-    /// Non-Windows fallback: reports inactive silent meter state without faking audio input.
     pub fn start_monitor(
         app: AppHandle,
         _device_id: Option<String>,

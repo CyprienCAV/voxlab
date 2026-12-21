@@ -1,5 +1,10 @@
+use crate::audio::dsp::clean_mic::CleanMicParams;
+use crate::audio::dsp::pitch_formant::{
+    FORMANT_MAX_SEMITONES, FORMANT_MIN_SEMITONES, PITCH_MAX_SEMITONES, PITCH_MIN_SEMITONES,
+};
 use directories::BaseDirs;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
@@ -14,6 +19,8 @@ pub const VALID_THEMES: &[&str] = &[
 
 pub const VALID_LANGUAGES: &[&str] = &["fr", "en"];
 
+pub type MicProfile = CleanMicParams;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppConfig {
@@ -25,6 +32,13 @@ pub struct AppConfig {
     pub input_device_id: Option<String>,
     pub monitor_device_id: Option<String>,
     pub virtual_output_device_id: Option<String>,
+    /// Per-microphone Clean Mic profiles keyed by WASAPI Endpoint GUID (or `"default"`).
+    pub mic_profiles: HashMap<String, MicProfile>,
+    pub pitch_semitones: f32,
+    pub formant_semitones: f32,
+    pub preserve_formants: bool,
+    pub master_volume: f32,
+    pub monitor_volume: f32,
 }
 
 impl Default for AppConfig {
@@ -38,6 +52,12 @@ impl Default for AppConfig {
             input_device_id: None,
             monitor_device_id: None,
             virtual_output_device_id: None,
+            mic_profiles: HashMap::new(),
+            pitch_semitones: 0.0,
+            formant_semitones: 0.0,
+            preserve_formants: true,
+            master_volume: 1.0,
+            monitor_volume: 0.8,
         }
     }
 }
@@ -52,6 +72,31 @@ impl AppConfig {
         }
         if self.potato_mode {
             self.animated_theme = false;
+        }
+        self.pitch_semitones = if self.pitch_semitones.is_finite() {
+            self.pitch_semitones
+                .clamp(PITCH_MIN_SEMITONES, PITCH_MAX_SEMITONES)
+        } else {
+            0.0
+        };
+        self.formant_semitones = if self.formant_semitones.is_finite() {
+            self.formant_semitones
+                .clamp(FORMANT_MIN_SEMITONES, FORMANT_MAX_SEMITONES)
+        } else {
+            0.0
+        };
+        self.master_volume = if self.master_volume.is_finite() {
+            self.master_volume.clamp(0.0, 2.0)
+        } else {
+            1.0
+        };
+        self.monitor_volume = if self.monitor_volume.is_finite() {
+            self.monitor_volume.clamp(0.0, 2.0)
+        } else {
+            0.8
+        };
+        for profile in self.mic_profiles.values_mut() {
+            *profile = profile.sanitized();
         }
         self
     }
@@ -89,6 +134,13 @@ impl ConfigState {
         }
     }
 
+    pub fn snapshot(&self) -> Result<AppConfig, String> {
+        self.config
+            .read()
+            .map(|cfg| cfg.clone())
+            .map_err(|_| "Verrou interne de configuration corrompu.".to_string())
+    }
+
     pub fn minimize_to_tray(&self) -> bool {
         self.config
             .read()
@@ -101,6 +153,43 @@ impl ConfigState {
             .read()
             .map(|cfg| cfg.language.clone())
             .unwrap_or_else(|_| "fr".to_string())
+    }
+
+    pub fn get_mic_profile_for(&self, device_key: &str) -> Result<MicProfile, String> {
+        let cfg = self.snapshot()?;
+        Ok(cfg
+            .mic_profiles
+            .get(device_key)
+            .copied()
+            .unwrap_or_default()
+            .sanitized())
+    }
+
+    pub fn save_mic_profile_for(
+        &self,
+        device_key: String,
+        profile: MicProfile,
+    ) -> Result<MicProfile, String> {
+        let clean = profile.sanitized();
+        let mut guard = self
+            .config
+            .write()
+            .map_err(|_| "Verrou interne de configuration corrompu.".to_string())?;
+        guard.mic_profiles.insert(device_key, clean);
+        write_config_file(&self.config_path, &guard)?;
+        Ok(clean)
+    }
+
+    pub fn update_and_persist<F: FnOnce(&mut AppConfig)>(&self, mutate: F) -> Result<AppConfig, String> {
+        let mut guard = self
+            .config
+            .write()
+            .map_err(|_| "Verrou interne de configuration corrompu.".to_string())?;
+        mutate(&mut guard);
+        let sanitized = guard.clone().sanitize();
+        write_config_file(&self.config_path, &sanitized)?;
+        *guard = sanitized.clone();
+        Ok(sanitized)
     }
 }
 
@@ -120,7 +209,6 @@ fn resolve_storage_location() -> (bool, PathBuf) {
         return (false, base_dirs.config_dir().join("VoxLab"));
     }
 
-    // Last-resort fallback if user profile directories are unavailable.
     let fallback = std::env::current_dir()
         .unwrap_or_else(|_| PathBuf::from("."))
         .join("data");
@@ -166,17 +254,14 @@ fn formatted_os_name() -> String {
 
 #[tauri::command]
 pub fn get_config(state: State<'_, ConfigState>) -> Result<AppConfig, String> {
-    state
-        .config
-        .read()
-        .map(|cfg| cfg.clone())
-        .map_err(|_| "Verrou interne de configuration corrompu.".to_string())
+    state.snapshot()
 }
 
 #[tauri::command]
 pub fn save_config(
     app: tauri::AppHandle,
     state: State<'_, ConfigState>,
+    engine: State<'_, crate::audio::engine::AudioEngineState>,
     config: AppConfig,
 ) -> Result<AppConfig, String> {
     let sanitized = config.sanitize();
@@ -190,8 +275,9 @@ pub fn save_config(
         *guard = sanitized.clone();
     }
 
-    // Keep system tray menu labels synchronized with the active language.
+    // Keep system tray menu labels & telemetry refresh rate synchronized immediately.
     let _ = crate::update_tray_language(&app, &sanitized.language);
+    engine.set_telemetry_refresh_hz(if sanitized.potato_mode { 10 } else { 30 });
 
     Ok(sanitized)
 }

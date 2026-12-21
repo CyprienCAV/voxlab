@@ -31,9 +31,9 @@ export function VoicesPage() {
         </div>
 
         <button
-          id="voices-goto-settings-btn"
+          id="voices-goto-studio-btn"
           type="button"
-          onClick={() => setActivePage('settings')}
+          onClick={() => setActivePage('studio')}
           className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-contrast)] transition-opacity hover:opacity-90"
         >
           <span>{t('voices.ctaSettings')}</span>

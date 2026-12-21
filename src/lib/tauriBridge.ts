@@ -5,6 +5,15 @@ import type { AppLanguage } from '../i18n';
 
 export type AudioDirection = 'input' | 'output';
 
+export interface MicProfile {
+  inputGainDb: number;
+  hpfEnabled: boolean;
+  rnnoiseEnabled: boolean;
+  gateEnabled: boolean;
+  gateThresholdDb: number;
+  limiterEnabled: boolean;
+}
+
 export interface AppConfig {
   theme: ThemeId;
   animatedTheme: boolean;
@@ -14,6 +23,12 @@ export interface AppConfig {
   inputDeviceId: string | null;
   monitorDeviceId: string | null;
   virtualOutputDeviceId: string | null;
+  micProfiles: Record<string, MicProfile>;
+  pitchSemitones: number;
+  formantSemitones: number;
+  preserveFormants: boolean;
+  masterVolume: number;
+  monitorVolume: number;
 }
 
 export interface AppInfo {
@@ -57,6 +72,81 @@ export interface AudioLevelPayload {
   active: boolean;
 }
 
+export interface EngineParams {
+  inputGainDb: number;
+  hpfEnabled: boolean;
+  rnnoiseEnabled: boolean;
+  gateEnabled: boolean;
+  gateThresholdDb: number;
+  limiterEnabled: boolean;
+  pitchSemitones: number;
+  formantSemitones: number;
+  preserveFormants: boolean;
+  masterVolume: number;
+  monitorVolume: number;
+}
+
+export interface EngineTelemetry {
+  inputRmsDb: number;
+  inputPeakDb: number;
+  outputRmsDb: number;
+  outputPeakDb: number;
+  gateOpen: boolean;
+  latencyMs: number;
+  dspCpuPercent: number;
+  isRunning: boolean;
+  bypassHrp: boolean;
+  xruns: number;
+}
+
+export interface EngineStateSnapshot {
+  isRunning: boolean;
+  bypassHrp: boolean;
+  monitorEnabled: boolean;
+  params: EngineParams;
+  telemetry: EngineTelemetry;
+  activeInputName: string | null;
+  activeVirtualName: string | null;
+  activeMonitorName: string | null;
+  inputSampleRate: number;
+  virtualSampleRate: number;
+  monitorSampleRate: number;
+  dspSampleRate: number;
+  monitorWarning: string | null;
+  platformSupported: boolean;
+}
+
+export const DEFAULT_MIC_PROFILE: MicProfile = {
+  inputGainDb: 0.0,
+  hpfEnabled: true,
+  rnnoiseEnabled: true,
+  gateEnabled: false,
+  gateThresholdDb: -42.0,
+  limiterEnabled: true,
+};
+
+export const DEFAULT_ENGINE_PARAMS: EngineParams = {
+  ...DEFAULT_MIC_PROFILE,
+  pitchSemitones: 0.0,
+  formantSemitones: 0.0,
+  preserveFormants: true,
+  masterVolume: 1.0,
+  monitorVolume: 0.8,
+};
+
+export const IDLE_ENGINE_TELEMETRY: EngineTelemetry = {
+  inputRmsDb: -96.0,
+  inputPeakDb: -96.0,
+  outputRmsDb: -96.0,
+  outputPeakDb: -96.0,
+  gateOpen: false,
+  latencyMs: 0.0,
+  dspCpuPercent: 0.0,
+  isRunning: false,
+  bypassHrp: false,
+  xruns: 0,
+};
+
 export const DEFAULT_CONFIG: AppConfig = {
   theme: 'voxlab-cyber',
   animatedTheme: true,
@@ -66,6 +156,12 @@ export const DEFAULT_CONFIG: AppConfig = {
   inputDeviceId: null,
   monitorDeviceId: null,
   virtualOutputDeviceId: null,
+  micProfiles: {},
+  pitchSemitones: 0.0,
+  formantSemitones: 0.0,
+  preserveFormants: true,
+  masterVolume: 1.0,
+  monitorVolume: 0.8,
 };
 
 const WEB_PREVIEW_STORAGE_KEY = 'voxlab.webPreview.config';
@@ -79,23 +175,29 @@ export function isTauriRuntime(): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Web Preview only helpers (never invoked inside native Tauri Windows app)
+// Web Preview only state (never used inside native Tauri Windows app)
 // ---------------------------------------------------------------------------
-let webPreviewListeners = new Set<(payload: AudioLevelPayload) => void>();
+const webPreviewLevelListeners = new Set<(payload: AudioLevelPayload) => void>();
+const webPreviewTelemetryListeners = new Set<(payload: EngineTelemetry) => void>();
 let webPreviewTimer: number | null = null;
+let webPreviewBypassHrp = false;
+let webPreviewMonitorEnabled = false;
 
 function readWebPreviewConfig(): AppConfig {
   try {
     const raw = window.localStorage.getItem(WEB_PREVIEW_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_CONFIG };
+    if (!raw) return { ...DEFAULT_CONFIG, micProfiles: {} };
     const parsed = JSON.parse(raw) as Partial<AppConfig>;
     return {
       ...DEFAULT_CONFIG,
       ...parsed,
-      animatedTheme: parsed.potatoMode ? false : (parsed.animatedTheme ?? DEFAULT_CONFIG.animatedTheme),
+      micProfiles: parsed.micProfiles ?? {},
+      animatedTheme: parsed.potatoMode
+        ? false
+        : (parsed.animatedTheme ?? DEFAULT_CONFIG.animatedTheme),
     };
   } catch {
-    return { ...DEFAULT_CONFIG };
+    return { ...DEFAULT_CONFIG, micProfiles: {} };
   }
 }
 
@@ -113,7 +215,7 @@ function writeWebPreviewConfig(config: AppConfig): AppConfig {
 }
 
 function emitWebPreviewLevel(payload: AudioLevelPayload): void {
-  for (const listener of webPreviewListeners) {
+  for (const listener of webPreviewLevelListeners) {
     listener(payload);
   }
 }
@@ -133,8 +235,40 @@ function stopWebPreviewMeter(): void {
   });
 }
 
+function buildWebPreviewSnapshot(): EngineStateSnapshot {
+  const cfg = readWebPreviewConfig();
+  const micKey = cfg.inputDeviceId || 'default';
+  const profile = cfg.micProfiles[micKey] ?? DEFAULT_MIC_PROFILE;
+  return {
+    isRunning: false,
+    bypassHrp: webPreviewBypassHrp,
+    monitorEnabled: webPreviewMonitorEnabled,
+    params: {
+      ...profile,
+      pitchSemitones: cfg.pitchSemitones,
+      formantSemitones: cfg.formantSemitones,
+      preserveFormants: cfg.preserveFormants,
+      masterVolume: cfg.masterVolume,
+      monitorVolume: cfg.monitorVolume,
+    },
+    telemetry: {
+      ...IDLE_ENGINE_TELEMETRY,
+      bypassHrp: webPreviewBypassHrp,
+    },
+    activeInputName: null,
+    activeVirtualName: null,
+    activeMonitorName: null,
+    inputSampleRate: 0,
+    virtualSampleRate: 0,
+    monitorSampleRate: 0,
+    dspSampleRate: 48000,
+    monitorWarning: null,
+    platformSupported: false,
+  };
+}
+
 // ---------------------------------------------------------------------------
-// Public IPC Bridge
+// Public IPC Bridge — Milestone 1 & Milestone 2
 // ---------------------------------------------------------------------------
 
 export async function getConfig(): Promise<AppConfig> {
@@ -225,7 +359,6 @@ export async function startInputMonitor(
       refreshHz,
     });
   }
-  // In Web Preview mode, emit an honest inactive floor without fabricating fake audio signals.
   stopWebPreviewMeter();
   const intervalMs = Math.max(33, Math.round(1000 / Math.max(5, refreshHz)));
   webPreviewTimer = window.setInterval(() => {
@@ -255,9 +388,121 @@ export async function subscribeAudioLevel(
       callback(event.payload);
     });
   }
-  webPreviewListeners.add(callback);
+  webPreviewLevelListeners.add(callback);
   return () => {
-    webPreviewListeners.delete(callback);
+    webPreviewLevelListeners.delete(callback);
+  };
+}
+
+// --- Milestone 2 Audio Engine IPC ---
+
+export async function startEngine(): Promise<EngineStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<EngineStateSnapshot>('start_engine');
+  }
+  throw new Error(
+    "Le moteur audio temps réel WASAPI (48 kHz) nécessite l'application Windows native (Tauri).",
+  );
+}
+
+export async function stopEngine(): Promise<EngineStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<EngineStateSnapshot>('stop_engine');
+  }
+  return buildWebPreviewSnapshot();
+}
+
+export async function setEngineParams(params: EngineParams): Promise<EngineParams> {
+  if (isTauriRuntime()) {
+    return invoke<EngineParams>('set_engine_params', { params });
+  }
+  const cfg = readWebPreviewConfig();
+  writeWebPreviewConfig({
+    ...cfg,
+    pitchSemitones: params.pitchSemitones,
+    formantSemitones: params.formantSemitones,
+    preserveFormants: params.preserveFormants,
+    masterVolume: params.masterVolume,
+    monitorVolume: params.monitorVolume,
+  });
+  return params;
+}
+
+export async function setBypassHrp(bypass: boolean): Promise<boolean> {
+  if (isTauriRuntime()) {
+    return invoke<boolean>('set_bypass_hrp', { bypass });
+  }
+  webPreviewBypassHrp = bypass;
+  for (const listener of webPreviewTelemetryListeners) {
+    listener({ ...IDLE_ENGINE_TELEMETRY, bypassHrp: bypass });
+  }
+  return bypass;
+}
+
+export async function setMonitorEnabled(
+  enabled: boolean,
+  volume?: number,
+): Promise<boolean> {
+  if (isTauriRuntime()) {
+    return invoke<boolean>('set_monitor_enabled', {
+      enabled,
+      volume: volume ?? null,
+    });
+  }
+  webPreviewMonitorEnabled = enabled;
+  if (typeof volume === 'number') {
+    const cfg = readWebPreviewConfig();
+    writeWebPreviewConfig({ ...cfg, monitorVolume: volume });
+  }
+  return enabled;
+}
+
+export async function getEngineState(): Promise<EngineStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<EngineStateSnapshot>('get_engine_state');
+  }
+  return buildWebPreviewSnapshot();
+}
+
+export async function getMicProfile(deviceId: string | null): Promise<MicProfile> {
+  if (isTauriRuntime()) {
+    return invoke<MicProfile>('get_mic_profile', { deviceId });
+  }
+  const cfg = readWebPreviewConfig();
+  const key = deviceId || 'default';
+  return cfg.micProfiles[key] ?? { ...DEFAULT_MIC_PROFILE };
+}
+
+export async function saveMicProfile(
+  deviceId: string | null,
+  profile: MicProfile,
+): Promise<MicProfile> {
+  if (isTauriRuntime()) {
+    return invoke<MicProfile>('save_mic_profile', { deviceId, profile });
+  }
+  const cfg = readWebPreviewConfig();
+  const key = deviceId || 'default';
+  writeWebPreviewConfig({
+    ...cfg,
+    micProfiles: {
+      ...cfg.micProfiles,
+      [key]: profile,
+    },
+  });
+  return profile;
+}
+
+export async function subscribeEngineTelemetry(
+  callback: (payload: EngineTelemetry) => void,
+): Promise<UnlistenFn> {
+  if (isTauriRuntime()) {
+    return listen<EngineTelemetry>('engine-telemetry', (event) => {
+      callback(event.payload);
+    });
+  }
+  webPreviewTelemetryListeners.add(callback);
+  return () => {
+    webPreviewTelemetryListeners.delete(callback);
   };
 }
 

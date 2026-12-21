@@ -31,6 +31,7 @@ export function VuMeter() {
   const potatoMode = useAppStore((s) => s.config.potatoMode);
   const isTauri = useAppStore((s) => s.isTauri);
   const vbSupported = useAppStore((s) => s.vbCableStatus?.platformSupported ?? false);
+  const engineRunning = useAppStore((s) => s.engineTelemetry.isRunning);
 
   const [monitoringEnabled, setMonitoringEnabled] = useState(true);
   const [monitorError, setMonitorError] = useState<string | null>(null);
@@ -108,7 +109,6 @@ export function VuMeter() {
       ctx.fill();
     }
 
-    // Crisp Peak Hold marker
     if (peakNorm > 0.01) {
       const peakX = padX + Math.min(peakNorm, 1) * barW;
       const peakColor = peakDb > -3 ? red : peakDb > -12 ? amber : '#f8fafc';
@@ -117,7 +117,6 @@ export function VuMeter() {
     }
   }, []);
 
-  // Draw initial idle canvas & redraw on window resize.
   useEffect(() => {
     drawMeter(displayRmsRef.current, peakHoldDbRef.current);
     const onResize = () => drawMeter(displayRmsRef.current, peakHoldDbRef.current);
@@ -125,7 +124,6 @@ export function VuMeter() {
     return () => window.removeEventListener('resize', onResize);
   }, [drawMeter]);
 
-  // Subscribe to Rust `audio-level` events and manage monitor stream lifecycle.
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | null = null;
@@ -148,7 +146,6 @@ export function VuMeter() {
     void subscribeAudioLevel((payload) => {
       if (disposed) return;
 
-      // Visual ballistics only (no DSP): instant rise, smooth decay in normal mode; direct step in Potato Mode.
       const prev = displayRmsRef.current;
       const nextDisplay = potatoMode
         ? payload.rmsDb
@@ -189,7 +186,7 @@ export function VuMeter() {
       if (unlisten) unlisten();
       void stopInputMonitor().catch(() => {});
     };
-  }, [inputDeviceId, refreshHz, monitoringEnabled, potatoMode, drawMeter]);
+  }, [inputDeviceId, refreshHz, monitoringEnabled, potatoMode, engineRunning, drawMeter]);
 
   return (
     <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 p-4">
@@ -213,10 +210,16 @@ export function VuMeter() {
           <button
             id="vumeter-toggle-btn"
             type="button"
+            disabled={engineRunning}
             onClick={() => setMonitoringEnabled((prev) => !prev)}
-            className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+            className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] disabled:cursor-default disabled:opacity-70"
           >
-            {monitoringEnabled ? (
+            {engineRunning ? (
+              <>
+                <Mic className="h-3.5 w-3.5 text-[var(--status-success)]" />
+                <span>{t('settings.vuMeter.activeEngine')}</span>
+              </>
+            ) : monitoringEnabled ? (
               <>
                 <MicOff className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                 <span>{t('settings.vuMeter.stop')}</span>
@@ -231,7 +234,6 @@ export function VuMeter() {
         </div>
       </div>
 
-      {/* Real-Time Canvas Meter */}
       <div className="overflow-hidden rounded-lg border border-[var(--border-subtle)]">
         <canvas
           ref={canvasRef}
@@ -240,14 +242,12 @@ export function VuMeter() {
         />
       </div>
 
-      {/* Scale Ticks */}
       <div className="mt-1.5 flex items-center justify-between px-1 font-mono text-[10px] text-[var(--text-muted)]">
         {SCALE_MARKS.map((mark) => (
           <span key={mark}>{mark === 0 ? '0 dB' : mark}</span>
         ))}
       </div>
 
-      {/* Numeric dBFS Readout & Status */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-xs">
         <div className="flex items-center gap-4 font-mono">
           <span className="text-[var(--text-muted)]">
@@ -273,10 +273,16 @@ export function VuMeter() {
         <span className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
           <span
             className={`h-2 w-2 rounded-full ${
-              readout.active ? 'bg-[var(--status-success)]' : 'bg-[var(--text-muted)]'
+              readout.active || engineRunning
+                ? 'bg-[var(--status-success)]'
+                : 'bg-[var(--text-muted)]'
             }`}
           />
-          {readout.active ? t('settings.vuMeter.active') : t('settings.vuMeter.inactive')}
+          {engineRunning
+            ? t('settings.vuMeter.activeEngine')
+            : readout.active
+              ? t('settings.vuMeter.active')
+              : t('settings.vuMeter.inactive')}
         </span>
       </div>
 

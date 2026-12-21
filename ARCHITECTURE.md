@@ -45,46 +45,58 @@
 
 ---
 
-## 3. Architecture des modules (Jalon 1)
+## 3. Architecture des modules (Jalon 2)
 
 ```text
 voxlab/
 ├── .github/
-│   ├── ISSUE_TEMPLATE/         # bug_report.yml, feature_request.yml, voice_request.yml
+│   ├── ISSUE_TEMPLATE/             # bug_report.yml, feature_request.yml, voice_request.yml
 │   └── workflows/
-│       └── ci-windows.yml      # Build frontend + cargo check sur windows-latest
-├── src/                        # Frontend React 19 + TS + Tailwind v4
-│   ├── components/             # AnimatedBackground, Sidebar, StatusBar, VuMeter, WebPreviewBanner
-│   ├── i18n/                   # Configuration i18next, fr.json, en.json
+│       └── ci-windows.yml          # Build frontend + cargo check + cargo test (MSVC C++17)
+├── src/                            # Frontend React 19 + TS + Tailwind v4
+│   ├── components/                 # AnimatedBackground, Sidebar, StatusBar, VuMeter, DualVuMeter, WebPreviewBanner
+│   ├── i18n/                       # Configuration i18next, fr.json, en.json
 │   ├── lib/
-│   │   └── tauriBridge.ts      # Pont IPC strict Tauri v2 + fallback Aperçu Web
-│   ├── pages/                  # VoicesPage, StudioPage, CatalogPage, SettingsPage, FeedbackPage
-│   ├── stores/                 # useAppStore.ts (Zustand)
-│   └── themes/                 # themes.css & themes.ts (4 thèmes CSS variables)
-└── src-tauri/                  # Backend natif Rust / Tauri v2
-    ├── capabilities/           # Permissions Tauri v2 (default.json)
-    ├── icons/                  # Icônes application & System Tray
+│   │   └── tauriBridge.ts          # Pont IPC strict Tauri v2 + fallback Aperçu Web
+│   ├── pages/                      # StudioPage (J2), VoicesPage, CatalogPage, SettingsPage (J1), FeedbackPage (J1)
+│   ├── stores/                     # useAppStore.ts (Zustand)
+│   └── themes/                     # themes.css & themes.ts (4 thèmes CSS variables)
+└── src-tauri/                      # Backend natif Rust / Tauri v2 + FFI C++17
+    ├── native/signalsmith/         # Headers MIT vendorés (signalsmith-stretch + signalsmith-linear) + wrapper.h/.cpp
+    ├── capabilities/               # Permissions Tauri v2 (default.json)
+    ├── icons/                      # Icônes application & System Tray
+    ├── build.rs                    # Compilation C++17 (-O3 / /O2) via cc + tauri-build
     └── src/
-        ├── main.rs             # Point d'entrée + mode utilitaire élevé UAC (--elevated-rename-vbcable)
-        ├── lib.rs              # Initialisation Tauri, System Tray, fermeture vers Tray, commandes IPC
-        ├── config/mod.rs       # Détection portable.flag, persistance config.json, get_app_info
+        ├── main.rs                 # Point d'entrée + mode utilitaire élevé UAC (--elevated-rename-vbcable)
+        ├── lib.rs                  # Initialisation Tauri, System Tray, commandes IPC Jalon 1 & Jalon 2
+        ├── config/mod.rs           # Détection portable.flag, config.json, profils micro par device_id (`micProfiles`)
         └── audio/
-            ├── devices.rs      # Énumération WASAPI (GUID + adaptateur + détection VB-CABLE)
-            ├── vbcable.rs      # Statut VB-CABLE, install winget/web, renommage IPropertyStore + UAC
-            └── monitor.rs      # Monitoring micro cpal WASAPI lock-free -> événement `audio-level`
+            ├── devices.rs          # Énumération WASAPI (GUID + adaptateur + détection VB-CABLE)
+            ├── vbcable.rs          # Statut VB-CABLE, install winget/web, renommage IPropertyStore + UAC
+            ├── monitor.rs          # Moniteur d'entrée micro (réutilise le moteur si actif)
+            ├── engine.rs           # Moteur audio temps réel 48 kHz lock-free (rtrb, dual routing, télémétrie)
+            └── dsp/
+                ├── mod.rs          # Constantes 48 kHz / 480 samples (10 ms) & mesures dBFS
+                ├── clean_mic.rs    # Gain lissé -> HPF 80 Hz -> RNNoise (nnnoiseless) -> Noise Gate -> Limiteur -1 dBFS
+                ├── pitch_formant.rs# Wrapper Rust sûr autour de Signalsmith Stretch (lissage + latence réelle)
+                └── resampler.rs    # Rééchantillonneur Hermite cubique lock-free (44.1/96 kHz <-> 48 kHz)
 ```
 
-### Flux de données (Jalon 1)
+### Flux audio temps réel lock-free (Jalon 2)
 
 ```text
-[Micro WASAPI]
-      │ (cpal callback temps réel, lock-free atomics)
+[Micro physique WASAPI (cpal)]
+      │ mono + StreamResampler (si != 48 kHz), 0 alloc / 0 Mutex
       ▼
-[monitor.rs — Worker thread Rust]
-      │ calcul RMS & Peak (dBFS), throttlé 30 Hz / 10 Hz
-      │ Tauri Event `audio-level`
+[rtrb::RingBuffer SPSC 48 kHz]
+      │ blocs fixes de 480 samples (10 ms)
       ▼
-[tauriBridge.ts] ──► [VuMeter.tsx (<canvas>)]
+[Thread DSP dédié `voxlab-dsp-engine`]
+  ├─ 1. Clean Mic : Input Gain -> HPF 80 Hz -> RNNoise -> Noise Gate -> Limiteur -1 dBFS
+  └─ 2. Pitch & Formants : Signalsmith Stretch (ou Bypass HRP avec crossfade 10 ms)
+      ├──► [rtrb::RingBuffer] ──► [Sortie Virtuelle VB-CABLE (Master Volume)]
+      ├──► [rtrb::RingBuffer] ──► [Sortie Casque « M'écouter » (Toggle à chaud + Volume)]
+      └──► [Atomics -> Thread Télémétrie 30 Hz / 10 Hz] ──► Event `engine-telemetry` & `audio-level`
 ```
 
 ### Stratégie de détection et renommage VB-CABLE
@@ -99,7 +111,7 @@ voxlab/
 
 ## 4. Feuille de route complète
 
-### Jalon 1 (Actuel) — Socle Studio & Audio Windows
+### Jalon 1 (Terminé) — Socle Studio & Audio Windows
 - Socle Tauri v2 (`com.voxlab.studio`, v0.1.0), fenêtre sombre native, build CI `windows-latest`.
 - Configuration JSON persistante + détection automatique du mode portable (`portable.flag`).
 - System Tray natif (*Afficher VOXLAB* / *Quitter*) et réduction optionnelle dans le Tray à la fermeture.
@@ -109,12 +121,11 @@ voxlab/
 - 4 thèmes CSS variables (`VOXLAB Cyber`, `Obsidian Amber`, `Midnight Neon`, `Minimal Dark`), option **Thème animé** avec auto-pause sur perte de focus/visibilité, **Mode Patate (Zero-Load)**.
 - Multilingue complet **FR / EN** et page **Feedback GitHub** avec diagnostic système anonymisé.
 
-### Jalon 2 — Pipeline Audio Lock-Free 48 kHz
-- Pipeline temps réel complet sans allocation sur le thread audio (`rtrb`) :
-  `Micro -> HPF / RNNoise (nnnoiseless) / Noise Gate / Limiter -> Signalsmith Stretch (Pitch & Formants) -> VB-CABLE + Monitor casque`.
-- Mesure et affichage de la latence réelle aller-retour (en ms).
-- Profils de calibration par microphone.
-- Vue **Santé Audio** (xruns, drift horloge, charge DSP, taux d'échantillonnage).
+### Jalon 2 (Actuel) — Pipeline Audio Lock-Free 48 kHz
+- Intégration C++17 vendorée de **Signalsmith Stretch** (`presetCheaper`, `splitComputation = false`, `setFormantBase(180/48000)`, lissage des paramètres, `latency_samples()`).
+- Chaîne **Clean Mic** sans allocation (480 samples / 10 ms) : Input Gain par profil micro (`micProfiles`), HPF Biquad 80 Hz, RNNoise (`nnnoiseless`), Noise Gate avec hystérésis et voyant d'ouverture, Compresseur / Limiteur `-1.0 dBFS`.
+- Moteur audio temps réel lock-free (`rtrb` + `crossbeam-channel` + atomiques) avec rééchantillonnage automatique (44.1 / 96 kHz ↔ 48 kHz), garde-fou contre le drift horloge, Bypass HRP sans clic et routage double (VB-CABLE + retour casque à chaud).
+- Studio **Custom Pitch & Formants**, bandeau **Santé Audio** (latence réelle en ms, CPU Audio %, xruns) et double vu-mètre Canvas IN / OUT.
 
 ### Jalon 3 — Rack DSP Modulaire & Voice Lab
 - Rack DSP modulaire chaînable : Harmonizer, Vocoder, Ring Mod, Bitcrusher, Convolver IR, EQ / Radio / Escargophone, Reverb, Echo, Pitch Quantizer, transitions fluides ou glitch.
