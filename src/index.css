@@ -106,3 +106,48 @@
   border-color: var(--accent-primary);
   box-shadow: 0 0 0 2px var(--accent-soft);
 }
+
+/* Precision studio fader range input */
+.studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  outline: none;
+  cursor: pointer;
+}
+
+.studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--accent-primary);
+  border: 2px solid var(--bg-app);
+  box-shadow: 0 0 0 1px var(--accent-border);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.studio-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+.studio-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--accent-primary);
+  border: 2px solid var(--bg-app);
+  box-shadow: 0 0 0 1px var(--accent-border);
+  cursor: pointer;
+}
+
+.studio-slider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

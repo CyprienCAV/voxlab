@@ -17,8 +17,8 @@ interface NavItem {
 }
 
 const STUDIO_ITEMS: NavItem[] = [
+  { id: 'studio', labelKey: 'nav.studio', icon: Sliders },
   { id: 'voices', labelKey: 'nav.voices', icon: AudioLines, milestoneKey: 'nav.milestoneShort.m34' },
-  { id: 'studio', labelKey: 'nav.studio', icon: Sliders, milestoneKey: 'nav.milestoneShort.m23' },
   { id: 'catalog', labelKey: 'nav.catalog', icon: Compass, milestoneKey: 'nav.milestoneShort.m4' },
 ];
 
@@ -32,6 +32,8 @@ export function Sidebar() {
   const activePage = useAppStore((s) => s.activePage);
   const setActivePage = useAppStore((s) => s.setActivePage);
   const version = useAppStore((s) => s.appInfo?.version ?? '0.1.0');
+  const engineRunning = useAppStore((s) => s.engineTelemetry.isRunning);
+  const bypassHrp = useAppStore((s) => s.engineTelemetry.bypassHrp);
 
   const renderNavButton = (item: NavItem) => {
     const Icon = item.icon;
@@ -65,11 +67,18 @@ export function Sidebar() {
           />
           <span>{t(item.labelKey)}</span>
         </span>
-        {item.milestoneKey && (
+        {item.id === 'studio' && engineRunning ? (
+          <span
+            className={`h-2 w-2 rounded-full ${
+              bypassHrp ? 'bg-[var(--status-warning)]' : 'bg-[var(--status-success)]'
+            }`}
+            title={bypassHrp ? t('studio.health.statusBypass') : t('studio.health.statusRunning')}
+          />
+        ) : item.milestoneKey ? (
           <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--text-muted)]">
             {t(item.milestoneKey)}
           </span>
-        )}
+        ) : null}
       </button>
     );
   };

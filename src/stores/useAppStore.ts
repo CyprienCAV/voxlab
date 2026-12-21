@@ -3,8 +3,12 @@ import i18n from '../i18n';
 import { isValidTheme } from '../themes/themes';
 import {
   DEFAULT_CONFIG,
+  DEFAULT_ENGINE_PARAMS,
+  IDLE_ENGINE_TELEMETRY,
   getAppInfo,
   getConfig,
+  getEngineState,
+  getMicProfile,
   getVbCableStatus,
   installVbCable as bridgeInstallVbCable,
   isTauriRuntime,
@@ -12,9 +16,20 @@ import {
   renameVbCableToVoxlab as bridgeRenameVbCable,
   restoreVbCableNames as bridgeRestoreVbCable,
   saveConfig,
+  saveMicProfile as bridgeSaveMicProfile,
+  setBypassHrp as bridgeSetBypassHrp,
+  setEngineParams as bridgeSetEngineParams,
+  setMonitorEnabled as bridgeSetMonitorEnabled,
+  startEngine as bridgeStartEngine,
+  stopEngine as bridgeStopEngine,
+  subscribeEngineTelemetry,
   type AppConfig,
   type AppInfo,
   type AudioDeviceInfo,
+  type EngineParams,
+  type EngineStateSnapshot,
+  type EngineTelemetry,
+  type MicProfile,
   type VbCableStatus,
 } from '../lib/tauriBridge';
 
@@ -24,6 +39,8 @@ export interface FeedbackNotice {
   tone: 'success' | 'error' | 'info';
   message: string;
 }
+
+let telemetrySubscribed = false;
 
 interface AppStoreState {
   initialized: boolean;
@@ -36,6 +53,13 @@ interface AppStoreState {
   devices: AudioDeviceInfo[];
   vbCableStatus: VbCableStatus | null;
 
+  // Milestone 2 Real-Time Audio Engine state
+  engineState: EngineStateSnapshot | null;
+  engineParams: EngineParams;
+  engineTelemetry: EngineTelemetry;
+  isEngineBusy: boolean;
+  engineError: string | null;
+
   isRefreshingAudio: boolean;
   isBusyVbCable: boolean;
   vbCableNotice: FeedbackNotice | null;
@@ -44,6 +68,7 @@ interface AppStoreState {
   setActivePage: (page: NavPage) => void;
   setWindowActive: (active: boolean) => void;
   clearVbCableNotice: () => void;
+  clearEngineError: () => void;
 
   initialize: () => Promise<void>;
   updateConfig: (patch: Partial<AppConfig>) => Promise<void>;
@@ -51,6 +76,14 @@ interface AppStoreState {
   installVbCable: (method: 'winget' | 'website') => Promise<void>;
   renameVbCableToVoxlab: () => Promise<void>;
   restoreVbCableNames: () => Promise<void>;
+
+  // Engine actions
+  toggleEngine: () => Promise<void>;
+  setBypassHrp: (bypass: boolean) => Promise<void>;
+  setMonitorEnabled: (enabled: boolean, volume?: number) => Promise<void>;
+  updateEngineParams: (patch: Partial<EngineParams>) => Promise<void>;
+  updateMicProfile: (patch: Partial<MicProfile>) => Promise<void>;
+  resetPitchFormants: () => Promise<void>;
 }
 
 function applyThemeAndPerformanceToDom(config: AppConfig): void {
@@ -69,7 +102,7 @@ function formatErrorMessage(err: unknown): string {
 export const useAppStore = create<AppStoreState>((set, get) => ({
   initialized: false,
   isTauri: isTauriRuntime(),
-  activePage: 'settings',
+  activePage: 'studio',
   isWindowActive:
     typeof document !== 'undefined' ? !document.hidden && document.hasFocus() : true,
 
@@ -77,6 +110,12 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   appInfo: null,
   devices: [],
   vbCableStatus: null,
+
+  engineState: null,
+  engineParams: { ...DEFAULT_ENGINE_PARAMS },
+  engineTelemetry: { ...IDLE_ENGINE_TELEMETRY },
+  isEngineBusy: false,
+  engineError: null,
 
   isRefreshingAudio: false,
   isBusyVbCable: false,
@@ -86,18 +125,43 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   setActivePage: (page) => set({ activePage: page }),
   setWindowActive: (active) => set({ isWindowActive: active }),
   clearVbCableNotice: () => set({ vbCableNotice: null }),
+  clearEngineError: () => set({ engineError: null }),
 
   initialize: async () => {
     if (get().initialized) return;
 
+    if (!telemetrySubscribed) {
+      telemetrySubscribed = true;
+      void subscribeEngineTelemetry((telemetry) => {
+        set((state) => ({
+          engineTelemetry: telemetry,
+          engineState: state.engineState
+            ? {
+                ...state.engineState,
+                isRunning: telemetry.isRunning,
+                bypassHrp: telemetry.bypassHrp,
+                telemetry,
+              }
+            : null,
+        }));
+      });
+    }
+
     try {
-      const [loadedConfig, appInfo] = await Promise.all([getConfig(), getAppInfo()]);
+      const [loadedConfig, appInfo, engineSnapshot] = await Promise.all([
+        getConfig(),
+        getAppInfo(),
+        getEngineState(),
+      ]);
       applyThemeAndPerformanceToDom(loadedConfig);
       await i18n.changeLanguage(loadedConfig.language);
 
       set({
         config: loadedConfig,
         appInfo,
+        engineState: engineSnapshot,
+        engineParams: engineSnapshot.params,
+        engineTelemetry: engineSnapshot.telemetry,
         initialized: true,
         configError: null,
       });
@@ -119,12 +183,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       ...patch,
     };
 
-    // Potato Mode immediately forces animations off.
     if (patch.potatoMode === true) {
       next.animatedTheme = false;
     }
 
-    // Apply immediately for zero-latency theme/language/perf feedback.
     applyThemeAndPerformanceToDom(next);
     if (patch.language && patch.language !== previous.language) {
       await i18n.changeLanguage(patch.language);
@@ -135,6 +197,20 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       const persisted = await saveConfig(next);
       applyThemeAndPerformanceToDom(persisted);
       set({ config: persisted, configError: null });
+
+      // When user switches physical microphone, load its dedicated saved Clean Mic profile!
+      if (
+        patch.inputDeviceId !== undefined &&
+        patch.inputDeviceId !== previous.inputDeviceId
+      ) {
+        const micProfile = await getMicProfile(persisted.inputDeviceId);
+        const merged: EngineParams = {
+          ...get().engineParams,
+          ...micProfile,
+        };
+        set({ engineParams: merged });
+        await bridgeSetEngineParams(merged);
+      }
     } catch (err) {
       set({ configError: formatErrorMessage(err) });
     }
@@ -151,7 +227,6 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       const currentConfig = get().config;
       const patch: Partial<AppConfig> = {};
 
-      // Auto-select VB-CABLE render endpoint if detected and virtual output is unset or stale.
       const outputIds = new Set(
         devices.filter((d) => d.direction === 'output').map((d) => d.id),
       );
@@ -163,7 +238,6 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         patch.virtualOutputDeviceId = vbCableStatus.renderDeviceId;
       }
 
-      // Auto-select default physical microphone if input is unset and devices exist.
       const inputDevices = devices.filter((d) => d.direction === 'input');
       const inputIds = new Set(inputDevices.map((d) => d.id));
       if (
@@ -179,7 +253,6 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         }
       }
 
-      // Auto-select default non-VB-CABLE output for headphone monitoring if unset.
       const outputDevices = devices.filter((d) => d.direction === 'output');
       if (
         outputDevices.length > 0 &&
@@ -292,5 +365,107 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         },
       });
     }
+  },
+
+  // --- Milestone 2 Engine Actions ---
+
+  toggleEngine: async () => {
+    const running = get().engineState?.isRunning ?? false;
+    set({ isEngineBusy: true, engineError: null });
+    try {
+      const snapshot = running ? await bridgeStopEngine() : await bridgeStartEngine();
+      set({
+        engineState: snapshot,
+        engineParams: snapshot.params,
+        engineTelemetry: snapshot.telemetry,
+        isEngineBusy: false,
+        engineError: null,
+      });
+    } catch (err) {
+      set({
+        isEngineBusy: false,
+        engineError: formatErrorMessage(err),
+      });
+    }
+  },
+
+  setBypassHrp: async (bypass) => {
+    set((state) => ({
+      engineState: state.engineState
+        ? { ...state.engineState, bypassHrp: bypass }
+        : null,
+      engineTelemetry: { ...state.engineTelemetry, bypassHrp: bypass },
+    }));
+    try {
+      await bridgeSetBypassHrp(bypass);
+    } catch (err) {
+      set({ engineError: formatErrorMessage(err) });
+    }
+  },
+
+  setMonitorEnabled: async (enabled, volume) => {
+    set((state) => ({
+      engineState: state.engineState
+        ? { ...state.engineState, monitorEnabled: enabled }
+        : null,
+      engineParams:
+        typeof volume === 'number'
+          ? { ...state.engineParams, monitorVolume: volume }
+          : state.engineParams,
+    }));
+    try {
+      await bridgeSetMonitorEnabled(enabled, volume);
+    } catch (err) {
+      set({ engineError: formatErrorMessage(err) });
+    }
+  },
+
+  updateEngineParams: async (patch) => {
+    const next: EngineParams = {
+      ...get().engineParams,
+      ...patch,
+    };
+    set({ engineParams: next, engineError: null });
+    try {
+      const persisted = await bridgeSetEngineParams(next);
+      set({ engineParams: persisted });
+    } catch (err) {
+      set({ engineError: formatErrorMessage(err) });
+    }
+  },
+
+  updateMicProfile: async (patch) => {
+    const current = get().engineParams;
+    const nextProfile: MicProfile = {
+      inputGainDb: patch.inputGainDb ?? current.inputGainDb,
+      hpfEnabled: patch.hpfEnabled ?? current.hpfEnabled,
+      rnnoiseEnabled: patch.rnnoiseEnabled ?? current.rnnoiseEnabled,
+      gateEnabled: patch.gateEnabled ?? current.gateEnabled,
+      gateThresholdDb: patch.gateThresholdDb ?? current.gateThresholdDb,
+      limiterEnabled: patch.limiterEnabled ?? current.limiterEnabled,
+    };
+    const nextParams: EngineParams = {
+      ...current,
+      ...nextProfile,
+    };
+    const deviceId = get().config.inputDeviceId;
+
+    set({ engineParams: nextParams, engineError: null });
+    try {
+      const saved = await bridgeSaveMicProfile(deviceId, nextProfile);
+      set((state) => ({
+        engineParams: { ...state.engineParams, ...saved },
+      }));
+    } catch (err) {
+      set({ engineError: formatErrorMessage(err) });
+    }
+  },
+
+  resetPitchFormants: async () => {
+    await get().updateEngineParams({
+      pitchSemitones: 0.0,
+      formantSemitones: 0.0,
+      preserveFormants: true,
+    });
   },
 }));

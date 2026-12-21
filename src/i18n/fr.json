@@ -2,8 +2,8 @@
   "app": {
     "name": "VOXLAB",
     "tagline": "Studio Audio RP",
-    "milestoneBadge": "Jalon 1",
-    "webPreviewBanner": "Aperçu Web (moteur Windows inactif) — Lancez avec Tauri sur Windows pour l'audio WASAPI natif."
+    "milestoneBadge": "Jalon 2",
+    "webPreviewBanner": "Aperçu Web (moteur Windows inactif) — Lancez avec Tauri sur Windows pour le moteur audio WASAPI 48 kHz natif."
   },
   "nav": {
     "voices": "Voix",
@@ -25,6 +25,9 @@
     "vbcablePartial": "VB-CABLE : Partiel",
     "vbcableMissing": "VB-CABLE : Non installé",
     "vbcableUnsupported": "WASAPI : Windows requis",
+    "engineOn": "Moteur ON · {{ms}} ms",
+    "engineBypass": "Bypass HRP · {{ms}} ms",
+    "engineOff": "Moteur arrêté",
     "portableOn": "Mode Portable",
     "portableOff": "Mode Standard",
     "animActive": "Animé",
@@ -38,15 +41,15 @@
     "title": "Bibliothèque de Voix",
     "subtitle": "Vos presets vocaux installés, favoris et accès rapides RP apparaîtront ici.",
     "badge": "Prévu aux Jalons 3 & 4",
-    "ctaSettings": "Configurer mon micro & VB-CABLE",
+    "ctaSettings": "Ouvrir le Studio Pitch",
     "searchPlaceholder": "Rechercher une voix, un tag ou un personnage...",
     "tabs": {
       "all": "Toutes les voix",
       "favorites": "Favoris",
       "recent": "Récentes"
     },
-    "emptyTitle": "Socle Jalon 1 prêt",
-    "emptyDesc": "Le moteur audio natif et le rack DSP modulaire arrivent aux Jalons 2 et 3. En attendant, vérifiez votre microphone et votre câble virtuel VB-CABLE dans les Paramètres.",
+    "emptyTitle": "Moteur audio Jalon 2 opérationnel",
+    "emptyDesc": "Le pipeline 48 kHz lock-free (Clean Mic + Signalsmith Pitch & Formants) est disponible dans l'onglet Studio. Le Rack DSP modulaire, les presets et les favoris arrivent au Jalon 3.",
     "cards": {
       "presets": {
         "title": "Presets & Favoris",
@@ -63,34 +66,84 @@
     }
   },
   "studio": {
-    "title": "Voice Lab & Studio DSP",
-    "subtitle": "Espace de création vocale temps réel, réglage Pitch/Formants et rack d'effets modulaires.",
-    "badge": "Prévu aux Jalons 2 & 3",
-    "ctaSettings": "Tester mon entrée micro",
-    "pipelineTitle": "Architecture du futur pipeline 48 kHz lock-free (Jalon 2)",
-    "pipelineSteps": {
-      "input": "Micro WASAPI",
-      "cleanup": "HPF / RNNoise / Gate / Limiter",
-      "stretch": "Signalsmith Stretch (Pitch & Formants)",
-      "output": "VoxLab Engine Input + Monitor Casque"
+    "title": "Studio Custom Pitch",
+    "subtitle": "Moteur temps réel 48 kHz lock-free — Clean Mic, Signalsmith Stretch Pitch & Formants et routage double.",
+    "health": {
+      "title": "Santé Audio",
+      "micNode": "Micro",
+      "micDefault": "Micro système",
+      "cleanMicNode": "Clean Mic",
+      "cleanMicSummary": "{{count}} filtres actifs",
+      "pitchNode": "Pitch & Formants",
+      "pitchBypassed": "Bypass HRP actif",
+      "vbcableNode": "VB-CABLE",
+      "vbcableFallback": "Non détecté",
+      "cpuLabel": "CPU Audio",
+      "latencyLabel": "Latence",
+      "xrunsLabel": "Xruns",
+      "rateLabel": "48 kHz",
+      "statusRunning": "En direct",
+      "statusBypass": "Bypass HRP",
+      "statusStopped": "Arrêté",
+      "configureDevices": "Configurer"
     },
-    "cards": {
-      "loop": {
-        "title": "Voice Lab — Boucle 4 s",
-        "desc": "Enregistrez une phrase de 4 secondes et ajustez vos effets en temps réel sans entendre votre propre voix en double."
+    "transport": {
+      "startEngine": "Activer le moteur",
+      "stopEngine": "Couper le moteur",
+      "starting": "Démarrage...",
+      "stopping": "Arrêt...",
+      "bypassHrp": "Bypass HRP (Voix normale)",
+      "bypassActiveHint": "Pitch & Formants contournés en douceur",
+      "hearMyself": "M'écouter (Hear Myself)",
+      "monitorVolume": "Volume casque",
+      "masterVolume": "Volume VB-CABLE",
+      "nonWindowsNotice": "Le routage temps réel WASAPI (micro + VB-CABLE + casque) s'exécute nativement sur Windows 10/11. Tous les réglages restent sauvegardés."
+    },
+    "pitch": {
+      "title": "Custom Pitch & Formants",
+      "subtitle": "Transposition spectrale temps réel propulsée par Signalsmith Stretch (C++17 natif).",
+      "bypassNotice": "Mode Bypass HRP actif : vos réglages sont conservés et reprendront dès la désactivation du bypass.",
+      "reset": "Réinitialiser",
+      "pitchLabel": "Pitch (Hauteur)",
+      "formantLabel": "Formants (Timbre vocal)",
+      "semitonesUnit": "st",
+      "preserveFormants": "Préserver le timbre (Formants liés)",
+      "preserveFormantsDesc": "Compense automatiquement le changement de pitch pour éviter l'effet hélium / monstre artificiel tout en gardant le curseur Formants disponible en ajustement fin."
+    },
+    "cleanMic": {
+      "title": "Clean Mic",
+      "subtitle": "Traitement vocal 480 samples (10 ms) exécuté avant le Pitch & Formants.",
+      "savedForMic": "Profil sauvegardé pour : {{mic}}",
+      "inputGain": "Gain d'entrée",
+      "hpf": {
+        "title": "Filtre Passe-Haut 80 Hz",
+        "desc": "Coupe les vibrations de bureau, chocs et souffles graves."
       },
-      "rack": {
-        "title": "Rack DSP modulaire Rust",
-        "desc": "Harmonizer, Vocoder, Ring Mod, Bitcrusher, Convolver IR, EQ/Radio/Escargophone, Reverb, Echo et Pitch Quantizer."
+      "rnnoise": {
+        "title": "Suppression de bruit IA (RNNoise)",
+        "desc": "Supprime clavier, ventilateurs et bruit de fond sur CPU (+10 ms)."
       },
-      "macros": {
-        "title": "Curseurs Simple / Expert",
-        "desc": "Ajustez instantanément timbre, gravité et résonance en mode Simple ou accédez aux paramètres DSP détaillés."
+      "gate": {
+        "title": "Noise Gate",
+        "desc": "Coupe automatiquement le micro sous le seuil défini.",
+        "threshold": "Seuil du Gate",
+        "open": "Ouvert",
+        "closed": "Fermé"
       },
-      "health": {
-        "title": "Santé Audio & Latence réelle",
-        "desc": "Mesure en millisecondes de la latence réelle, profils par micro et suivi des xruns en Jalon 2."
+      "limiter": {
+        "title": "Limiteur anti-saturation (-1.0 dBFS)",
+        "desc": "Compresse doucement la voix et bloque tout écrêtage si vous criez en jeu."
       }
+    },
+    "meters": {
+      "title": "Niveaux Temps Réel (Entrée vs Sortie)",
+      "inputLabel": "Entrée brute (IN)",
+      "outputLabel": "Sortie traitée (OUT)",
+      "rateNormal": "30 Hz",
+      "ratePotato": "10 Hz (Patate)",
+      "rms": "RMS",
+      "peak": "Peak",
+      "clip": "CLIP"
     }
   },
   "catalog": {
@@ -144,6 +197,7 @@
       "peak": "Peak",
       "clip": "CLIP",
       "active": "Capture active",
+      "activeEngine": "Moteur actif (partagé)",
       "inactive": "En pause",
       "nonWindowsHint": "La capture WASAPI temps réel s'exécute nativement sur Windows 10/11.",
       "webPreviewHint": "Mode Aperçu Web : niveau visuel inactif sans moteur Rust natif."
@@ -207,7 +261,7 @@
       },
       "minimizeToTray": {
         "title": "Réduire dans le System Tray à la fermeture",
-        "desc": "Cliquer sur la croix masque VOXLAB dans la zone de notification au lieu de quitter l'application."
+        "desc": "Cliquer sur la croix masque VOXLAB dans la zone de notification au lieu de quitter l'application (le moteur audio reste actif)."
       }
     },
     "general": {

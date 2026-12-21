@@ -1,4 +1,4 @@
-import { Cable, Cpu, HardDrive, Pause, Sparkles, Zap } from 'lucide-react';
+import { Activity, Cable, Cpu, HardDrive, Pause, Sparkles, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../stores/useAppStore';
 
@@ -9,7 +9,19 @@ export function StatusBar() {
   const config = useAppStore((s) => s.config);
   const isTauri = useAppStore((s) => s.isTauri);
   const isWindowActive = useAppStore((s) => s.isWindowActive);
+  const telemetry = useAppStore((s) => s.engineTelemetry);
   const setActivePage = useAppStore((s) => s.setActivePage);
+
+  // Live Engine status pill
+  let engineLabel = t('statusBar.engineOff');
+  let engineDotClass = 'bg-[var(--text-muted)]';
+  if (telemetry.isRunning && telemetry.bypassHrp) {
+    engineLabel = t('statusBar.engineBypass', { ms: telemetry.latencyMs.toFixed(0) });
+    engineDotClass = 'bg-[var(--status-warning)]';
+  } else if (telemetry.isRunning) {
+    engineLabel = t('statusBar.engineOn', { ms: telemetry.latencyMs.toFixed(0) });
+    engineDotClass = 'bg-[var(--status-success)]';
+  }
 
   // VB-CABLE status pill
   let vbLabel = t('statusBar.vbcableMissing');
@@ -45,7 +57,21 @@ export function StatusBar() {
 
   return (
     <footer className="relative z-10 flex h-9 shrink-0 items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/95 px-4 text-xs text-[var(--text-secondary)]">
-      <div className="flex items-center gap-3 overflow-hidden">
+      <div className="flex items-center gap-2.5 overflow-hidden">
+        {/* Live Engine Status */}
+        <button
+          id="status-engine-btn"
+          type="button"
+          onClick={() => setActivePage('studio')}
+          className="flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+        >
+          <span className={`h-2 w-2 rounded-full ${engineDotClass}`} />
+          <Activity className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+          <span className="truncate font-medium">{engineLabel}</span>
+        </button>
+
+        <span className="h-3.5 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
+
         {/* Clickable VB-CABLE status */}
         <button
           id="status-vbcable-btn"
@@ -59,11 +85,11 @@ export function StatusBar() {
           <span className="truncate font-medium">{vbLabel}</span>
         </button>
 
-        <span className="h-3.5 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
+        <span className="hidden h-3.5 w-px bg-[var(--border-subtle)] md:inline-block" aria-hidden="true" />
 
         {/* Portable Mode Indicator */}
         <div
-          className="flex items-center gap-1.5 text-[var(--text-secondary)]"
+          className="hidden items-center gap-1.5 text-[var(--text-secondary)] md:flex"
           title={appInfo?.configPath ?? ''}
         >
           <HardDrive className="h-3.5 w-3.5 text-[var(--text-muted)]" />
@@ -74,7 +100,6 @@ export function StatusBar() {
       </div>
 
       <div className="flex items-center gap-3">
-        {/* Animation / Zero-Load Indicator */}
         <div className="flex items-center gap-1.5 rounded-md bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
           <PerfIcon className="h-3 w-3 text-[var(--accent-primary)]" />
           <span>{perfLabel}</span>
@@ -82,7 +107,6 @@ export function StatusBar() {
 
         <span className="h-3.5 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
 
-        {/* Runtime Mode & Version */}
         <span className="font-mono text-[11px] text-[var(--text-muted)]">
           {isTauri ? t('statusBar.engineNative') : t('statusBar.engineWeb')} · v
           {appInfo?.version ?? '0.1.0'}

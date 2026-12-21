@@ -2,8 +2,8 @@
   "app": {
     "name": "VOXLAB",
     "tagline": "RP Audio Studio",
-    "milestoneBadge": "Milestone 1",
-    "webPreviewBanner": "Web Preview (Windows engine inactive) — Run with Tauri on Windows for native WASAPI audio."
+    "milestoneBadge": "Milestone 2",
+    "webPreviewBanner": "Web Preview (Windows engine inactive) — Run with Tauri on Windows for the native 48 kHz WASAPI engine."
   },
   "nav": {
     "voices": "Voices",
@@ -25,6 +25,9 @@
     "vbcablePartial": "VB-CABLE: Partial",
     "vbcableMissing": "VB-CABLE: Not installed",
     "vbcableUnsupported": "WASAPI: Windows required",
+    "engineOn": "Engine ON · {{ms}} ms",
+    "engineBypass": "OOC Bypass · {{ms}} ms",
+    "engineOff": "Engine stopped",
     "portableOn": "Portable Mode",
     "portableOff": "Standard Mode",
     "animActive": "Animated",
@@ -38,15 +41,15 @@
     "title": "Voice Library",
     "subtitle": "Your installed voice presets, favorites, and quick RP triggers will live here.",
     "badge": "Scheduled for Milestones 3 & 4",
-    "ctaSettings": "Configure Mic & VB-CABLE",
+    "ctaSettings": "Open Pitch Studio",
     "searchPlaceholder": "Search a voice, tag, or RP character...",
     "tabs": {
       "all": "All Voices",
       "favorites": "Favorites",
       "recent": "Recent"
     },
-    "emptyTitle": "Milestone 1 foundation ready",
-    "emptyDesc": "The native real-time audio engine and modular DSP rack arrive in Milestones 2 and 3. Meanwhile, verify your microphone and VB-CABLE setup in Settings.",
+    "emptyTitle": "Milestone 2 audio engine ready",
+    "emptyDesc": "The lock-free 48 kHz pipeline (Clean Mic + Signalsmith Pitch & Formants) is live in the Studio tab. The modular DSP rack, presets, and favorites arrive in Milestone 3.",
     "cards": {
       "presets": {
         "title": "Presets & Favorites",
@@ -63,34 +66,84 @@
     }
   },
   "studio": {
-    "title": "Voice Lab & DSP Studio",
-    "subtitle": "Real-time voice crafting workspace, Pitch/Formant sculpting, and modular DSP rack.",
-    "badge": "Scheduled for Milestones 2 & 3",
-    "ctaSettings": "Test Microphone Input",
-    "pipelineTitle": "Upcoming 48 kHz Lock-Free Pipeline (Milestone 2)",
-    "pipelineSteps": {
-      "input": "WASAPI Mic",
-      "cleanup": "HPF / RNNoise / Gate / Limiter",
-      "stretch": "Signalsmith Stretch (Pitch & Formants)",
-      "output": "VoxLab Engine Input + Headphone Monitor"
+    "title": "Custom Pitch Studio",
+    "subtitle": "Lock-free 48 kHz real-time engine — Clean Mic, Signalsmith Stretch Pitch & Formants, and dual routing.",
+    "health": {
+      "title": "Audio Health",
+      "micNode": "Microphone",
+      "micDefault": "System Mic",
+      "cleanMicNode": "Clean Mic",
+      "cleanMicSummary": "{{count}} active stages",
+      "pitchNode": "Pitch & Formants",
+      "pitchBypassed": "OOC Bypass active",
+      "vbcableNode": "VB-CABLE",
+      "vbcableFallback": "Not detected",
+      "cpuLabel": "Audio CPU",
+      "latencyLabel": "Latency",
+      "xrunsLabel": "Xruns",
+      "rateLabel": "48 kHz",
+      "statusRunning": "Live",
+      "statusBypass": "OOC Bypass",
+      "statusStopped": "Stopped",
+      "configureDevices": "Configure"
     },
-    "cards": {
-      "loop": {
-        "title": "Voice Lab — 4s Loop",
-        "desc": "Record a 4-second phrase and fine-tune effects in real time without distracting self-echo."
+    "transport": {
+      "startEngine": "Enable Engine",
+      "stopEngine": "Stop Engine",
+      "starting": "Starting...",
+      "stopping": "Stopping...",
+      "bypassHrp": "OOC Bypass (Normal voice)",
+      "bypassActiveHint": "Pitch & Formants smoothly bypassed",
+      "hearMyself": "Hear Myself",
+      "monitorVolume": "Headphone volume",
+      "masterVolume": "VB-CABLE volume",
+      "nonWindowsNotice": "Real-time WASAPI routing (Mic + VB-CABLE + Headphones) runs natively on Windows 10/11. All settings remain saved."
+    },
+    "pitch": {
+      "title": "Custom Pitch & Formants",
+      "subtitle": "Real-time spectral pitch shifting powered by native C++17 Signalsmith Stretch.",
+      "bypassNotice": "OOC Bypass active: your settings are preserved and will resume immediately once bypass is turned off.",
+      "reset": "Reset",
+      "pitchLabel": "Pitch",
+      "formantLabel": "Formants (Vocal Timbre)",
+      "semitonesUnit": "st",
+      "preserveFormants": "Preserve timbre (Linked Formants)",
+      "preserveFormantsDesc": "Automatically compensates for pitch shifts to prevent artificial chipmunk/monster coloration while keeping the Formants slider available for fine sculpting."
+    },
+    "cleanMic": {
+      "title": "Clean Mic",
+      "subtitle": "480-sample (10 ms) vocal cleanup chain executed before Pitch & Formants.",
+      "savedForMic": "Profile saved for: {{mic}}",
+      "inputGain": "Input Gain",
+      "hpf": {
+        "title": "80 Hz High-Pass Filter",
+        "desc": "Cuts desk rumble, bumps, and low-frequency breath noise."
       },
-      "rack": {
-        "title": "Modular Rust DSP Rack",
-        "desc": "Harmonizer, Vocoder, Ring Mod, Bitcrusher, IR Convolver, EQ/Radio/Transponder, Reverb, Echo, and Pitch Quantizer."
+      "rnnoise": {
+        "title": "AI Noise Suppression (RNNoise)",
+        "desc": "Removes keyboard clicks, fans, and room hiss on CPU (+10 ms)."
       },
-      "macros": {
-        "title": "Simple / Expert Macros",
-        "desc": "Shape timbre, pitch, and resonance in Simple mode or unlock deep per-module DSP controls."
+      "gate": {
+        "title": "Noise Gate",
+        "desc": "Automatically mutes mic signal below the configured threshold.",
+        "threshold": "Gate Threshold",
+        "open": "Open",
+        "closed": "Closed"
       },
-      "health": {
-        "title": "Audio Health & True Latency",
-        "desc": "Real end-to-end latency (ms), per-microphone calibration profiles, and xrun diagnostics in Milestone 2."
+      "limiter": {
+        "title": "Safety Limiter (-1.0 dBFS)",
+        "desc": "Gently levels speech and prevents clipping when shouting in-game."
       }
+    },
+    "meters": {
+      "title": "Real-Time Levels (Input vs Output)",
+      "inputLabel": "Raw Input (IN)",
+      "outputLabel": "Processed Output (OUT)",
+      "rateNormal": "30 Hz",
+      "ratePotato": "10 Hz (Potato)",
+      "rms": "RMS",
+      "peak": "Peak",
+      "clip": "CLIP"
     }
   },
   "catalog": {
@@ -144,6 +197,7 @@
       "peak": "Peak",
       "clip": "CLIP",
       "active": "Live capture",
+      "activeEngine": "Engine active (shared)",
       "inactive": "Paused",
       "nonWindowsHint": "Real-time WASAPI capture runs natively on Windows 10/11.",
       "webPreviewHint": "Web Preview mode: inactive meter preview without the native Rust engine."
@@ -207,7 +261,7 @@
       },
       "minimizeToTray": {
         "title": "Minimize to System Tray on close",
-        "desc": "Clicking the close button hides VOXLAB into the notification tray instead of quitting."
+        "desc": "Clicking the close button hides VOXLAB into the notification tray instead of quitting (audio engine keeps running)."
       }
     },
     "general": {

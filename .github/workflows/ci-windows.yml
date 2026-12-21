@@ -8,7 +8,7 @@ on:
 
 jobs:
   check-windows:
-    name: Build Frontend & Check Rust (Windows)
+    name: Build Frontend, Check Rust & Run C++/DSP Tests (Windows)
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -37,5 +37,8 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-      - name: Check Rust Windows backend (WASAPI + windows crate)
+      - name: Check Rust Windows backend (WASAPI + windows crate + Signalsmith C++17)
         run: cargo check --manifest-path src-tauri/Cargo.toml
+
+      - name: Run Rust & Signalsmith C++ MSVC DSP unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
