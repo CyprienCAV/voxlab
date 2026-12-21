@@ -1,6 +1,34 @@
 /* VOXLAB Theme System — CSS Custom Properties */
 
 :root,
+[data-theme='obsidian-gold'] {
+  --bg-app: #0b0d12;
+  --bg-sidebar: #0e1017;
+  --bg-panel: #11141b;
+  --bg-elevated: #171b24;
+  --bg-hover: #1f2430;
+  --bg-input: #0d1016;
+  --border-subtle: rgba(216, 184, 140, 0.12);
+  --border-strong: rgba(216, 184, 140, 0.28);
+  --text-primary: #f2ede7;
+  --text-secondary: #b9b1a6;
+  --text-muted: #7c756c;
+  --accent-primary: #d8b88c;
+  --accent-secondary: #f4e4cb;
+  --accent-rgb: 216, 184, 140;
+  --accent-2-rgb: 244, 228, 203;
+  --accent-soft: rgba(216, 184, 140, 0.15);
+  --accent-border: rgba(216, 184, 140, 0.42);
+  --accent-contrast: #0b0d12;
+  --status-success: #22c55e;
+  --status-warning: #eab308;
+  --status-danger: #ef4444;
+  --meter-bg: #080a0e;
+  --meter-green: #22c55e;
+  --meter-amber: #f59e0b;
+  --meter-red: #ef4444;
+}
+
 [data-theme='voxlab-cyber'] {
   --bg-app: #0b0e17;
   --bg-sidebar: #0d111d;

@@ -13,6 +13,8 @@
     "feedback": "Feedback",
     "sectionStudio": "Studio Workspace",
     "sectionSystem": "System",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
     "milestoneShort": {
       "m4": "M4"
     }
@@ -326,6 +328,10 @@
       "subtitle": "Customize your studio theme and keep CPU/GPU overhead near zero while gaming.",
       "themeLabel": "Studio Theme",
       "themes": {
+        "obsidianGold": {
+          "name": "Obsidian Gold",
+          "desc": "Obsidian black & champagne gold"
+        },
         "voxlabCyber": {
           "name": "VOXLAB Cyber",
           "desc": "Midnight slate & violet lavender"

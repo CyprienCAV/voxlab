@@ -26,8 +26,9 @@
 ### Frontend (`src/`)
 - **Framework UI** : React 19 + TypeScript (mode strict)
 - **Bundler** : Vite
-- **Styling** : Tailwind CSS v4 (`@tailwindcss/vite`) + CSS custom properties pour 4 thèmes commutables à chaud
-- **Icônes** : `lucide-react`
+- **Styling** : Tailwind CSS v4 (`@tailwindcss/vite`) + CSS custom properties pour 5 thèmes commutables à chaud (`Obsidian Gold` par défaut + `VOXLAB Cyber`, `Obsidian Amber`, `Midnight Neon`, `Minimal Dark`)
+- **Identité visuelle** : [`VoxLabLogo.tsx`](src/components/brand/VoxLabLogo.tsx) 100 % SVG adaptatif aux variables CSS du thème (variantes `"mark"` / `"full"`, reflet lumineux GPU-safe auto-coupé) + favicon SVG adaptatif temps réel
+- **Icônes** : `lucide-react` + pipeline vectoriel (`src-tauri/icons/voxlab-mark.svg`, `scripts/generate-icons.py`) générant les icônes app Windows 256×256 et System Tray 16×16 / 32×32
 - **État global** : Zustand (`src/stores/useAppStore.ts`)
 - **Internationalisation** : `i18next` + `react-i18next` (`fr.json`, `en.json`, bascule instantanée sans rechargement)
 - **Visualisation audio** : `<canvas>` 2D piloté uniquement par les événements Rust `audio-level`
@@ -57,19 +58,26 @@ voxlab/
 │   └── workflows/
 │       └── ci-windows.yml          # Build frontend + cargo check + cargo test (MSVC C++17)
 ├── docs/
-│   └── VOXPACK_SPEC.md             # Spécification .voxpack v1, VoxCode (VOX1:) & futur catalog.json
+│   ├── VOXPACK_SPEC.md             # Spécification .voxpack v1, VoxCode (VOX1:) & futur catalog.json
+│   └── assets/voxlab-banner.svg    # Bannière vectorielle README (Obsidian Gold)
+├── public/
+│   └── favicon.svg                 # Favicon SVG par défaut (adapté dynamiquement au thème actif)
+├── scripts/
+│   └── generate-icons.py           # Générateur reproductible SVG -> PNG/ICO (app & System Tray)
 ├── src/                            # Frontend React 19 + TS + Tailwind v4
-│   ├── components/                 # AnimatedBackground, DspRackEditor, Sidebar, StatusBar, VuMeter, DualVuMeter, WebPreviewBanner
+│   ├── components/
+│   │   ├── brand/                  # VoxLabLogo.tsx (SVG pur adaptatif) & voxlabGeometry.ts
+│   │   └── ...                     # AnimatedBackground, DspRackEditor, Sidebar, StatusBar, VuMeter, DualVuMeter, WebPreviewBanner
 │   ├── i18n/                       # Configuration i18next, fr.json, en.json
 │   ├── lib/
 │   │   └── tauriBridge.ts          # Pont IPC strict Tauri v2 + fallback Aperçu Web
 │   ├── pages/                      # StudioPage (J3), VoicesPage (J3), CatalogPage (J4), SettingsPage (J1), FeedbackPage (J1)
 │   ├── stores/                     # useAppStore.ts (Zustand)
-│   └── themes/                     # themes.css & themes.ts (4 thèmes CSS variables)
+│   └── themes/                     # themes.css & themes.ts (5 thèmes CSS variables, défaut Obsidian Gold)
 └── src-tauri/                      # Backend natif Rust / Tauri v2 + FFI C++17
     ├── native/signalsmith/         # Headers MIT vendorés (signalsmith-stretch + signalsmith-linear) + wrapper.h/.cpp
     ├── capabilities/               # Permissions Tauri v2 (default.json)
-    ├── icons/                      # Icônes application & System Tray
+    ├── icons/                      # voxlab-mark.svg, voxlab-app-icon.svg, voxlab-tray.svg + PNG/ICO app & Tray
     ├── build.rs                    # Compilation C++17 (-O3 / /O2) via cc + tauri-build
     └── src/
         ├── main.rs                 # Point d'entrée + mode utilitaire élevé UAC (--elevated-rename-vbcable)

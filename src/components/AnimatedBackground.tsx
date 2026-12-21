@@ -50,8 +50,8 @@ export function AnimatedBackground() {
       return;
     }
 
-    let accent1 = readCssRgb('--accent-rgb', '139, 92, 246');
-    let accent2 = readCssRgb('--accent-2-rgb', '196, 181, 253');
+    let accent1 = readCssRgb('--accent-rgb', '216, 184, 140');
+    let accent2 = readCssRgb('--accent-2-rgb', '244, 228, 203');
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);

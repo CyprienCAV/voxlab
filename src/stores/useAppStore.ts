@@ -1,6 +1,7 @@
 import { create } from 'zustand';
+import { buildVoxLabFaviconDataUri } from '../components/brand/voxlabGeometry';
 import i18n from '../i18n';
-import { isValidTheme } from '../themes/themes';
+import { DEFAULT_THEME_ID, THEMES, isValidTheme } from '../themes/themes';
 import {
   DEFAULT_CONFIG,
   DEFAULT_ENGINE_PARAMS,
@@ -69,6 +70,7 @@ interface AppStoreState {
   initialized: boolean;
   isTauri: boolean;
   activePage: NavPage;
+  sidebarCollapsed: boolean;
   isWindowActive: boolean;
 
   config: AppConfig;
@@ -91,6 +93,7 @@ interface AppStoreState {
   configError: string | null;
 
   setActivePage: (page: NavPage) => void;
+  toggleSidebar: () => void;
   setWindowActive: (active: boolean) => void;
   clearVbCableNotice: () => void;
   clearEngineError: () => void;
@@ -137,11 +140,38 @@ interface AppStoreState {
   createNewVoice: () => Promise<void>;
 }
 
+function syncAdaptiveFavicon(themeId: string): void {
+  if (typeof document === 'undefined') return;
+  const def = THEMES.find((t) => t.id === themeId) ?? THEMES[0];
+  if (!def) return;
+
+  const dataUri = buildVoxLabFaviconDataUri(
+    def.swatches.bg,
+    def.swatches.accent,
+    def.swatches.secondary,
+  );
+  let link = document.getElementById('voxlab-favicon') as HTMLLinkElement | null;
+  if (!link) {
+    link = document.createElement('link');
+    link.id = 'voxlab-favicon';
+    link.rel = 'icon';
+    link.type = 'image/svg+xml';
+    document.head.appendChild(link);
+  }
+  link.href = dataUri;
+
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute('content', def.swatches.bg);
+  }
+}
+
 function applyThemeAndPerformanceToDom(config: AppConfig): void {
-  const theme = isValidTheme(config.theme) ? config.theme : 'voxlab-cyber';
+  const theme = isValidTheme(config.theme) ? config.theme : DEFAULT_THEME_ID;
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.potato = config.potatoMode ? 'true' : 'false';
   document.documentElement.lang = config.language;
+  syncAdaptiveFavicon(theme);
 }
 
 function formatErrorMessage(err: unknown): string {
@@ -166,6 +196,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   initialized: false,
   isTauri: isTauriRuntime(),
   activePage: 'studio',
+  sidebarCollapsed: false,
   isWindowActive:
     typeof document !== 'undefined' ? !document.hidden && document.hasFocus() : true,
 
@@ -188,6 +219,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   configError: null,
 
   setActivePage: (page) => set({ activePage: page }),
+  toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
   setWindowActive: (active) => set({ isWindowActive: active }),
   clearVbCableNotice: () => set({ vbCableNotice: null }),
   clearEngineError: () => set({ engineError: null }),

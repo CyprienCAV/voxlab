@@ -1,8 +1,11 @@
 export type ThemeId =
+  | 'obsidian-gold'
   | 'voxlab-cyber'
   | 'obsidian-amber'
   | 'midnight-neon'
   | 'minimal-dark';
+
+export const DEFAULT_THEME_ID: ThemeId = 'obsidian-gold';
 
 export interface ThemeDefinition {
   id: ThemeId;
@@ -17,6 +20,17 @@ export interface ThemeDefinition {
 }
 
 export const THEMES: ThemeDefinition[] = [
+  {
+    id: 'obsidian-gold',
+    nameKey: 'settings.appearance.themes.obsidianGold.name',
+    descKey: 'settings.appearance.themes.obsidianGold.desc',
+    swatches: {
+      bg: '#0b0d12',
+      panel: '#11141b',
+      accent: '#d8b88c',
+      secondary: '#f4e4cb',
+    },
+  },
   {
     id: 'voxlab-cyber',
     nameKey: 'settings.appearance.themes.voxlabCyber.name',
