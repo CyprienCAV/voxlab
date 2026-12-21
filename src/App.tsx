@@ -1,0 +1,43 @@
+import { useEffect } from 'react';
+import { AnimatedBackground } from './components/AnimatedBackground';
+import { Sidebar } from './components/Sidebar';
+import { StatusBar } from './components/StatusBar';
+import { WebPreviewBanner } from './components/WebPreviewBanner';
+import { CatalogPage } from './pages/CatalogPage';
+import { FeedbackPage } from './pages/FeedbackPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { StudioPage } from './pages/StudioPage';
+import { VoicesPage } from './pages/VoicesPage';
+import { useAppStore } from './stores/useAppStore';
+
+export function App() {
+  const activePage = useAppStore((s) => s.activePage);
+  const initialize = useAppStore((s) => s.initialize);
+
+  useEffect(() => {
+    void initialize();
+  }, [initialize]);
+
+  return (
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
+      <AnimatedBackground />
+      <WebPreviewBanner />
+
+      <div className="relative z-10 flex min-h-0 flex-1 overflow-hidden">
+        <Sidebar />
+
+        <main className="flex-1 overflow-y-auto px-6 py-6 md:px-8">
+          {activePage === 'voices' && <VoicesPage />}
+          {activePage === 'studio' && <StudioPage />}
+          {activePage === 'catalog' && <CatalogPage />}
+          {activePage === 'settings' && <SettingsPage />}
+          {activePage === 'feedback' && <FeedbackPage />}
+        </main>
+      </div>
+
+      <StatusBar />
+    </div>
+  );
+}
+
+export default App;

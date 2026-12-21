@@ -1,0 +1,26 @@
+name: Demande de voix / Voice Request
+description: Proposer un preset de voix ou d'effet audio pour le futur catalogue VOXLAB
+title: "[Voice] "
+labels: ["voice-request"]
+body:
+  - type: input
+    id: voice-name
+    attributes:
+      label: Nom de la voix ou de l'effet souhaité
+      placeholder: "ex: Radio tactique militaire, Escargophone, Droïde..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: style
+    attributes:
+      label: Caractéristiques sonores & inspirations
+      description: Décrivez le timbre, les effets attendus (filtre radio, pitch, saturation, réverbe, etc.) et des références éventuelles.
+    validations:
+      required: true
+
+  - type: input
+    id: context
+    attributes:
+      label: Univers / contexte RP (optionnel)
+      placeholder: "ex: Sci-Fi, Médiéval, MilSim, Cyberpunk..."

@@ -1,0 +1,264 @@
+{
+  "app": {
+    "name": "VOXLAB",
+    "tagline": "Studio Audio RP",
+    "milestoneBadge": "Jalon 1",
+    "webPreviewBanner": "Aperçu Web (moteur Windows inactif) — Lancez avec Tauri sur Windows pour l'audio WASAPI natif."
+  },
+  "nav": {
+    "voices": "Voix",
+    "studio": "Studio",
+    "catalog": "Catalogue",
+    "settings": "Paramètres",
+    "feedback": "Feedback",
+    "sectionStudio": "Espace Studio",
+    "sectionSystem": "Système",
+    "milestoneShort": {
+      "m23": "J2/3",
+      "m34": "J3/4",
+      "m4": "J4"
+    }
+  },
+  "statusBar": {
+    "vbcableReady": "VB-CABLE : VoxLab Microphone",
+    "vbcableDefault": "VB-CABLE : Noms par défaut",
+    "vbcablePartial": "VB-CABLE : Partiel",
+    "vbcableMissing": "VB-CABLE : Non installé",
+    "vbcableUnsupported": "WASAPI : Windows requis",
+    "portableOn": "Mode Portable",
+    "portableOff": "Mode Standard",
+    "animActive": "Animé",
+    "animPaused": "Animé (Pause)",
+    "animPotato": "Mode Patate (10 Hz)",
+    "animStatic": "Statique",
+    "engineNative": "Natifs Rust",
+    "engineWeb": "Aperçu Web"
+  },
+  "voices": {
+    "title": "Bibliothèque de Voix",
+    "subtitle": "Vos presets vocaux installés, favoris et accès rapides RP apparaîtront ici.",
+    "badge": "Prévu aux Jalons 3 & 4",
+    "ctaSettings": "Configurer mon micro & VB-CABLE",
+    "searchPlaceholder": "Rechercher une voix, un tag ou un personnage...",
+    "tabs": {
+      "all": "Toutes les voix",
+      "favorites": "Favoris",
+      "recent": "Récentes"
+    },
+    "emptyTitle": "Socle Jalon 1 prêt",
+    "emptyDesc": "Le moteur audio natif et le rack DSP modulaire arrivent aux Jalons 2 et 3. En attendant, vérifiez votre microphone et votre câble virtuel VB-CABLE dans les Paramètres.",
+    "cards": {
+      "presets": {
+        "title": "Presets & Favoris",
+        "desc": "Classez vos voix par univers RP, épinglez vos favoris et passez d'un personnage à l'autre avec transitions fluides ou glitch."
+      },
+      "voxpack": {
+        "title": "Import .voxpack & VoxCode",
+        "desc": "Partagez et importez des configurations vocales légères entre joueurs en un clic."
+      },
+      "hotkeys": {
+        "title": "Raccourcis globaux (Jalon 5)",
+        "desc": "Toggle, Push-to-Voice, HRP Bypass et Bip de censure 1 kHz avec retour privé dans le casque."
+      }
+    }
+  },
+  "studio": {
+    "title": "Voice Lab & Studio DSP",
+    "subtitle": "Espace de création vocale temps réel, réglage Pitch/Formants et rack d'effets modulaires.",
+    "badge": "Prévu aux Jalons 2 & 3",
+    "ctaSettings": "Tester mon entrée micro",
+    "pipelineTitle": "Architecture du futur pipeline 48 kHz lock-free (Jalon 2)",
+    "pipelineSteps": {
+      "input": "Micro WASAPI",
+      "cleanup": "HPF / RNNoise / Gate / Limiter",
+      "stretch": "Signalsmith Stretch (Pitch & Formants)",
+      "output": "VoxLab Engine Input + Monitor Casque"
+    },
+    "cards": {
+      "loop": {
+        "title": "Voice Lab — Boucle 4 s",
+        "desc": "Enregistrez une phrase de 4 secondes et ajustez vos effets en temps réel sans entendre votre propre voix en double."
+      },
+      "rack": {
+        "title": "Rack DSP modulaire Rust",
+        "desc": "Harmonizer, Vocoder, Ring Mod, Bitcrusher, Convolver IR, EQ/Radio/Escargophone, Reverb, Echo et Pitch Quantizer."
+      },
+      "macros": {
+        "title": "Curseurs Simple / Expert",
+        "desc": "Ajustez instantanément timbre, gravité et résonance en mode Simple ou accédez aux paramètres DSP détaillés."
+      },
+      "health": {
+        "title": "Santé Audio & Latence réelle",
+        "desc": "Mesure en millisecondes de la latence réelle, profils par micro et suivi des xruns en Jalon 2."
+      }
+    }
+  },
+  "catalog": {
+    "title": "Catalogue VOXLAB",
+    "subtitle": "Téléchargez des packs vocaux communautaires vérifiés à la demande depuis GitHub.",
+    "badge": "Prévu au Jalon 4",
+    "ctaFeedback": "Proposer une idée de voix",
+    "repoLabel": "Source prévue : voxlab-catalog (GitHub)",
+    "cards": {
+      "ondemand": {
+        "title": "Téléchargement à la demande",
+        "desc": "L'application reste ultra-légère : vous ne téléchargez que les packs .voxpack dont vous avez besoin."
+      },
+      "security": {
+        "title": "Vérification SHA-256",
+        "desc": "Chaque pack téléchargé est contrôlé cryptographiquement avant installation."
+      },
+      "preview": {
+        "title": "Pré-écoute & Gestion du stockage",
+        "desc": "Écoutez un extrait avant téléchargement et nettoyez l'espace disque local en un clic."
+      }
+    }
+  },
+  "settings": {
+    "title": "Paramètres",
+    "subtitle": "Configuration audio WASAPI, assistant VB-CABLE, apparence et performances.",
+    "savedToast": "Configuration enregistrée",
+    "audio": {
+      "title": "Audio & Routage WASAPI",
+      "subtitle": "Sélectionnez vos périphériques Windows. Aucun traitement audio n'est effectué côté JavaScript.",
+      "refresh": "Rafraîchir",
+      "refreshing": "Actualisation...",
+      "inputLabel": "Microphone d'entrée",
+      "monitorLabel": "Sortie casque (monitoring)",
+      "virtualOutputLabel": "Sortie virtuelle (VB-CABLE)",
+      "selectPlaceholder": "Sélectionner un périphérique...",
+      "autoDefault": "Périphérique par défaut du système",
+      "noDevices": "Aucun périphérique WASAPI actif détecté",
+      "defaultTag": "Défaut",
+      "vbcableTag": "VB-CABLE",
+      "autoDetectedHint": "Détecté automatiquement via l'adaptateur VB-Audio Virtual Cable.",
+      "noVirtualHint": "Installez VB-CABLE ci-dessous pour acheminer votre voix modifiée vers Discord, OBS ou vos jeux."
+    },
+    "vuMeter": {
+      "title": "Test d'entrée micro (Rust RMS / Peak)",
+      "rateNormal": "30 Hz (Normal)",
+      "ratePotato": "10 Hz (Mode Patate)",
+      "start": "Activer le test",
+      "stop": "Arrêter",
+      "rms": "RMS",
+      "peak": "Peak",
+      "clip": "CLIP",
+      "active": "Capture active",
+      "inactive": "En pause",
+      "nonWindowsHint": "La capture WASAPI temps réel s'exécute nativement sur Windows 10/11.",
+      "webPreviewHint": "Mode Aperçu Web : niveau visuel inactif sans moteur Rust natif."
+    },
+    "vbcable": {
+      "title": "Assistant VB-CABLE",
+      "subtitle": "Câble audio virtuel permettant de présenter VOXLAB comme un microphone dans vos jeux et logiciels vocaux.",
+      "statusReady": "Installé & renommé (VoxLab)",
+      "statusInstalled": "Installé (noms par défaut)",
+      "statusPartial": "Partiellement actif",
+      "statusMissing": "Non installé",
+      "statusUnsupported": "Windows 10/11 requis",
+      "captureEndpoint": "Micro virtuel (Capture)",
+      "renderEndpoint": "Entrée moteur (Lecture)",
+      "targetHintCapture": "Cible : VoxLab Microphone",
+      "targetHintRender": "Cible : VoxLab Engine Input",
+      "notDetected": "Non détecté",
+      "installWinget": "Installer via winget",
+      "installWebsite": "Télécharger sur vb-audio.com",
+      "renameToVoxlab": "Renommer en VoxLab Microphone",
+      "restoreNames": "Restaurer noms par défaut",
+      "working": "Opération en cours...",
+      "uacHint": "Le renommage modifie les propriétés WASAPI Windows et demandera une confirmation Administrateur (UAC).",
+      "renameSuccess": "Périphériques VB-CABLE renommés en « VoxLab Microphone » et « VoxLab Engine Input ».",
+      "restoreSuccess": "Noms d'origine restaurés (« CABLE Output » et « CABLE Input »).",
+      "uacCancelled": "Élévation administrateur (UAC) refusée. Aucune modification n'a été appliquée."
+    },
+    "appearance": {
+      "title": "Apparence & Performances",
+      "subtitle": "Personnalisez votre studio et optimisez la consommation CPU/GPU en jeu.",
+      "themeLabel": "Thème du studio",
+      "themes": {
+        "voxlabCyber": {
+          "name": "VOXLAB Cyber",
+          "desc": "Bleu-noir & violet lavande"
+        },
+        "obsidianAmber": {
+          "name": "Obsidian Amber",
+          "desc": "Noir profond & ambre cuivre"
+        },
+        "midnightNeon": {
+          "name": "Midnight Neon",
+          "desc": "Indigo profond & cyan/magenta"
+        },
+        "minimalDark": {
+          "name": "Minimal Dark",
+          "desc": "Anthracite neutre & zinc épuré"
+        }
+      },
+      "animatedTheme": {
+        "title": "Thème animé (auto-pause)",
+        "desc": "Arrière-plan subtil à grille lumineuse et halos fluides. Se met automatiquement en pause dès que la fenêtre perd le focus ou est masquée.",
+        "stateActive": "Animation active",
+        "statePaused": "En pause (fenêtre inactive)",
+        "statePotato": "Désactivé par le Mode Patate",
+        "stateOff": "Désactivé"
+      },
+      "potatoMode": {
+        "title": "Mode Patate (Zero-Load)",
+        "desc": "Désactive immédiatement toutes les animations/transitions et abaisse le vu-mètre de 30 Hz à 10 Hz pour un impact quasi nul en jeu."
+      },
+      "minimizeToTray": {
+        "title": "Réduire dans le System Tray à la fermeture",
+        "desc": "Cliquer sur la croix masque VOXLAB dans la zone de notification au lieu de quitter l'application."
+      }
+    },
+    "general": {
+      "title": "Général & Stockage",
+      "subtitle": "Langue de l'interface et mode de persistance de la configuration.",
+      "languageLabel": "Langue de l'interface",
+      "portableTitle": "Mode Portable",
+      "portableActive": "Actif (portable.flag détecté)",
+      "portableInactive": "Inactif (stockage système)",
+      "portableHint": "Créez un fichier vide « portable.flag » à côté de voxlab.exe pour stocker la config dans ./data/config.json.",
+      "configPathLabel": "Fichier de configuration actif",
+      "copyPath": "Copier le chemin",
+      "copied": "Copié !"
+    }
+  },
+  "feedback": {
+    "title": "Feedback & Support GitHub",
+    "subtitle": "Signalez un bug, suggérez une amélioration ou demandez une nouvelle voix pour VOXLAB.",
+    "typeLabel": "Type de retour",
+    "types": {
+      "bug": {
+        "label": "Rapport de bug",
+        "desc": "Dysfonctionnement, erreur WASAPI ou problème visuel"
+      },
+      "enhancement": {
+        "label": "Amélioration",
+        "desc": "Nouvelle fonctionnalité, ergonomie ou performance"
+      },
+      "voice-request": {
+        "label": "Demande de voix",
+        "desc": "Preset vocal ou effet audio RP pour le catalogue"
+      }
+    },
+    "titleLabel": "Titre court",
+    "titlePlaceholders": {
+      "bug": "ex: Le micro USB ne s'affiche pas après veille",
+      "enhancement": "ex: Ajouter un raccourci pour couper le retour casque",
+      "voice-request": "ex: Radio tactique militaire avec léger souffle"
+    },
+    "descLabel": "Description détaillée",
+    "descPlaceholders": {
+      "bug": "Décrivez les étapes pour reproduire le bug et le comportement observé...",
+      "enhancement": "Expliquez votre besoin et votre contexte d'utilisation...",
+      "voice-request": "Décrivez le rendu sonore souhaité, les effets et l'univers RP..."
+    },
+    "includeDiagnostic": "Inclure le diagnostic système dans l'issue GitHub (aucune donnée personnelle)",
+    "diagnosticTitle": "Diagnostic système anonymisé",
+    "diagnosticPrivacyNote": "Contient uniquement la version VOXLAB, l'OS, le mode portable, l'état VB-CABLE et les noms des périphériques audio — zéro nom d'utilisateur ou chemin personnel.",
+    "copyDiagnostic": "Copier le diagnostic système",
+    "copiedDiagnostic": "Diagnostic copié !",
+    "openGithub": "Ouvrir sur GitHub Issues",
+    "missingTitleError": "Veuillez renseigner un titre avant d'ouvrir l'issue sur GitHub."
+  }
+}

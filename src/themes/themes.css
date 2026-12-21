@@ -1,0 +1,114 @@
+/* VOXLAB Theme System — CSS Custom Properties */
+
+:root,
+[data-theme='voxlab-cyber'] {
+  --bg-app: #0b0e17;
+  --bg-sidebar: #0d111d;
+  --bg-panel: #121726;
+  --bg-elevated: #171e32;
+  --bg-hover: #1e2740;
+  --bg-input: #0e1320;
+  --border-subtle: rgba(148, 163, 184, 0.12);
+  --border-strong: rgba(148, 163, 184, 0.24);
+  --text-primary: #f1f5f9;
+  --text-secondary: #a8b3cf;
+  --text-muted: #6f7c9c;
+  --accent-primary: #8b5cf6;
+  --accent-secondary: #c4b5fd;
+  --accent-rgb: 139, 92, 246;
+  --accent-2-rgb: 196, 181, 253;
+  --accent-soft: rgba(139, 92, 246, 0.16);
+  --accent-border: rgba(139, 92, 246, 0.42);
+  --accent-contrast: #ffffff;
+  --status-success: #22c55e;
+  --status-warning: #f59e0b;
+  --status-danger: #ef4444;
+  --meter-bg: #080b12;
+  --meter-green: #22c55e;
+  --meter-amber: #f59e0b;
+  --meter-red: #ef4444;
+}
+
+[data-theme='obsidian-amber'] {
+  --bg-app: #0a0a0c;
+  --bg-sidebar: #0d0d10;
+  --bg-panel: #131317;
+  --bg-elevated: #1a191f;
+  --bg-hover: #232129;
+  --bg-input: #0d0d10;
+  --border-subtle: rgba(217, 180, 130, 0.11);
+  --border-strong: rgba(245, 158, 11, 0.26);
+  --text-primary: #f7f3ec;
+  --text-secondary: #b8afa3;
+  --text-muted: #7c746a;
+  --accent-primary: #f59e0b;
+  --accent-secondary: #d97706;
+  --accent-rgb: 245, 158, 11;
+  --accent-2-rgb: 217, 119, 6;
+  --accent-soft: rgba(245, 158, 11, 0.16);
+  --accent-border: rgba(245, 158, 11, 0.42);
+  --accent-contrast: #0a0a0c;
+  --status-success: #22c55e;
+  --status-warning: #f59e0b;
+  --status-danger: #ef4444;
+  --meter-bg: #070709;
+  --meter-green: #22c55e;
+  --meter-amber: #f59e0b;
+  --meter-red: #ef4444;
+}
+
+[data-theme='midnight-neon'] {
+  --bg-app: #070b14;
+  --bg-sidebar: #090e1a;
+  --bg-panel: #0e1526;
+  --bg-elevated: #141d34;
+  --bg-hover: #1b2744;
+  --bg-input: #0a101f;
+  --border-subtle: rgba(125, 211, 252, 0.12);
+  --border-strong: rgba(6, 182, 212, 0.28);
+  --text-primary: #f0f9ff;
+  --text-secondary: #9cb4cf;
+  --text-muted: #647b99;
+  --accent-primary: #06b6d4;
+  --accent-secondary: #ec4899;
+  --accent-rgb: 6, 182, 212;
+  --accent-2-rgb: 236, 72, 153;
+  --accent-soft: rgba(6, 182, 212, 0.16);
+  --accent-border: rgba(6, 182, 212, 0.44);
+  --accent-contrast: #070b14;
+  --status-success: #22c55e;
+  --status-warning: #f59e0b;
+  --status-danger: #f43f5e;
+  --meter-bg: #05080f;
+  --meter-green: #22c55e;
+  --meter-amber: #f59e0b;
+  --meter-red: #f43f5e;
+}
+
+[data-theme='minimal-dark'] {
+  --bg-app: #111214;
+  --bg-sidebar: #141518;
+  --bg-panel: #191b1f;
+  --bg-elevated: #212429;
+  --bg-hover: #2a2d34;
+  --bg-input: #131518;
+  --border-subtle: rgba(244, 244, 245, 0.1);
+  --border-strong: rgba(244, 244, 245, 0.22);
+  --text-primary: #fafafa;
+  --text-secondary: #b4b4bc;
+  --text-muted: #767680;
+  --accent-primary: #f4f4f5;
+  --accent-secondary: #a1a1aa;
+  --accent-rgb: 244, 244, 245;
+  --accent-2-rgb: 161, 161, 170;
+  --accent-soft: rgba(244, 244, 245, 0.12);
+  --accent-border: rgba(244, 244, 245, 0.34);
+  --accent-contrast: #111214;
+  --status-success: #22c55e;
+  --status-warning: #f59e0b;
+  --status-danger: #ef4444;
+  --meter-bg: #0c0d0f;
+  --meter-green: #22c55e;
+  --meter-amber: #f59e0b;
+  --meter-red: #ef4444;
+}
