@@ -14,6 +14,7 @@ export function AnimatedBackground() {
   const animatedTheme = useAppStore((s) => s.config.animatedTheme);
   const potatoMode = useAppStore((s) => s.config.potatoMode);
   const isWindowActive = useAppStore((s) => s.isWindowActive);
+  const traySleeping = useAppStore((s) => s.traySleeping);
   const setWindowActive = useAppStore((s) => s.setWindowActive);
 
   // Track window focus & visibility to auto-pause animations at 0% GPU in background.
@@ -37,7 +38,7 @@ export function AnimatedBackground() {
     };
   }, [setWindowActive]);
 
-  const shouldAnimate = animatedTheme && !potatoMode && isWindowActive;
+  const shouldAnimate = animatedTheme && !potatoMode && isWindowActive && !traySleeping;
 
   useEffect(() => {
     const canvas = canvasRef.current;

@@ -109,7 +109,7 @@ export function StatusBar() {
 
         <span className="font-mono text-[11px] text-[var(--text-muted)]">
           {isTauri ? t('statusBar.engineNative') : t('statusBar.engineWeb')} · v
-          {appInfo?.version ?? '0.1.0'}
+          {appInfo?.version ?? '1.0.0'}
         </span>
       </div>
     </footer>

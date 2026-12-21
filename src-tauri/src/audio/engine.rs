@@ -7,10 +7,14 @@ use super::dsp::rack::{
     CompiledRack, DspNode, DspNodeConfig, MacroDefinition, TransitionMode, TransitionRack,
     MAX_DSP_NODES,
 };
-use super::dsp::{measure_block_levels, DSP_BLOCK_SIZE, ENGINE_SAMPLE_RATE};
+use super::dsp::{db_to_linear, measure_block_levels, DSP_BLOCK_SIZE, ENGINE_SAMPLE_RATE};
 use super::monitor::AudioMonitorState;
+use super::soundboard::{
+    PrivateCueKind, SoundTriggerCommand, SoundboardMixer, SoundboardSettings, SoundboardState,
+    SOUNDBOARD_SLOTS,
+};
 use super::tools::{LoopControl, LoopStatus, LoopTester, RecordingStatus, WavRecorderHandle};
-use crate::config::{AppConfig, ConfigState, MicProfile};
+use crate::config::{AppConfig, ConfigState, MicProfile, VoiceActivationMode};
 use crossbeam_channel::Sender;
 use rtrb::Producer;
 use serde::{Deserialize, Serialize};
@@ -144,10 +148,21 @@ pub struct EngineTelemetry {
     pub loop_mute_virtual: bool,
     pub is_recording_wav: bool,
     pub wav_recording_sec: f32,
+    // Milestone 5 telemetry extensions
+    pub voice_mode: VoiceActivationMode,
+    pub hold_voice_active: bool,
+    pub mic_muted: bool,
+    pub active_soundboard_slots: usize,
+    pub tray_sleeping: bool,
 }
 
 impl EngineTelemetry {
-    pub fn idle(bypass_hrp: bool, latency_mode: LatencyMode) -> Self {
+    pub fn idle(
+        bypass_hrp: bool,
+        latency_mode: LatencyMode,
+        voice_mode: VoiceActivationMode,
+        mic_muted: bool,
+    ) -> Self {
         Self {
             input_rms_db: -96.0,
             input_peak_db: -96.0,
@@ -166,6 +181,11 @@ impl EngineTelemetry {
             loop_mute_virtual: true,
             is_recording_wav: false,
             wav_recording_sec: 0.0,
+            voice_mode,
+            hold_voice_active: false,
+            mic_muted,
+            active_soundboard_slots: 0,
+            tray_sleeping: false,
         }
     }
 }
@@ -177,6 +197,11 @@ pub struct EngineStateSnapshot {
     pub bypass_hrp: bool,
     pub monitor_enabled: bool,
     pub latency_mode: LatencyMode,
+    pub voice_mode: VoiceActivationMode,
+    pub hold_voice_active: bool,
+    pub mic_muted: bool,
+    pub active_soundboard_slots: usize,
+    pub tray_sleeping: bool,
     pub active_preset_id: String,
     pub transition_mode: TransitionMode,
     pub dsp_nodes: Vec<DspNode>,
@@ -208,6 +233,13 @@ pub(crate) enum DspCommand {
     SetLatencyMode(LatencyMode),
     AttachWavRecorder(Producer<f32>, Arc<AtomicU64>),
     DetachWavRecorder,
+    TriggerSound(SoundTriggerCommand),
+    StopSound(u64),
+    StopAllSounds,
+    TriggerPrivateCue {
+        kind: PrivateCueKind,
+        route_virtual: bool,
+    },
 }
 
 /// Lock-free atomic bridge shared between the real-time callbacks, DSP thread, and telemetry thread.
@@ -234,10 +266,25 @@ pub(crate) struct SharedAtomics {
     pub is_recording_wav: AtomicBool,
     pub wav_recording_sec: AtomicU32,
     pub loop_ctrl: LoopControl,
+    // Milestone 5 lock-free controls
+    pub voice_mode: AtomicU8, // 0 = Toggle, 1 = HoldToVoice
+    pub hold_voice_active: AtomicBool,
+    pub hold_voice_click_sfx: AtomicBool,
+    pub mic_muted: AtomicBool,
+    pub sb_master_volume: AtomicU32,
+    pub sb_duck_floor: AtomicU32,
+    pub sb_active_slots: AtomicU32,
+    pub tray_sleeping: AtomicBool,
 }
 
 impl SharedAtomics {
-    pub fn new(initial_params: &EngineParams, latency_mode: LatencyMode, refresh_hz: u32) -> Self {
+    pub fn new(
+        initial_params: &EngineParams,
+        latency_mode: LatencyMode,
+        voice_mode: VoiceActivationMode,
+        hold_click_sfx: bool,
+        refresh_hz: u32,
+    ) -> Self {
         Self {
             input_rms_db: AtomicU32::new((-96.0f32).to_bits()),
             input_peak_db: AtomicU32::new((-96.0f32).to_bits()),
@@ -260,6 +307,18 @@ impl SharedAtomics {
             is_recording_wav: AtomicBool::new(false),
             wav_recording_sec: AtomicU32::new(0.0f32.to_bits()),
             loop_ctrl: LoopControl::default(),
+            voice_mode: AtomicU8::new(if voice_mode == VoiceActivationMode::HoldToVoice {
+                1
+            } else {
+                0
+            }),
+            hold_voice_active: AtomicBool::new(false),
+            hold_voice_click_sfx: AtomicBool::new(hold_click_sfx),
+            mic_muted: AtomicBool::new(false),
+            sb_master_volume: AtomicU32::new(0.85f32.to_bits()),
+            sb_duck_floor: AtomicU32::new(db_to_linear(-10.0).to_bits()),
+            sb_active_slots: AtomicU32::new(0),
+            tray_sleeping: AtomicBool::new(false),
         }
     }
 
@@ -274,6 +333,25 @@ impl SharedAtomics {
     pub fn set_latency_mode(&self, mode: LatencyMode) {
         self.latency_mode.store(
             if mode == LatencyMode::Studio { 1 } else { 0 },
+            Ordering::Relaxed,
+        );
+    }
+
+    pub fn current_voice_mode(&self) -> VoiceActivationMode {
+        if self.voice_mode.load(Ordering::Relaxed) == 1 {
+            VoiceActivationMode::HoldToVoice
+        } else {
+            VoiceActivationMode::Toggle
+        }
+    }
+
+    pub fn set_voice_mode(&self, mode: VoiceActivationMode) {
+        self.voice_mode.store(
+            if mode == VoiceActivationMode::HoldToVoice {
+                1
+            } else {
+                0
+            },
             Ordering::Relaxed,
         );
     }
@@ -299,6 +377,11 @@ impl SharedAtomics {
             loop_mute_virtual,
             is_recording_wav: self.is_recording_wav.load(Ordering::Relaxed),
             wav_recording_sec: f32::from_bits(self.wav_recording_sec.load(Ordering::Relaxed)),
+            voice_mode: self.current_voice_mode(),
+            hold_voice_active: self.hold_voice_active.load(Ordering::Relaxed),
+            mic_muted: self.mic_muted.load(Ordering::Relaxed),
+            active_soundboard_slots: self.sb_active_slots.load(Ordering::Relaxed) as usize,
+            tray_sleeping: self.tray_sleeping.load(Ordering::Relaxed),
         }
     }
 
@@ -323,19 +406,25 @@ impl SharedAtomics {
         self.is_recording_wav.store(false, Ordering::Relaxed);
         self.wav_recording_sec
             .store(0.0f32.to_bits(), Ordering::Relaxed);
+        self.sb_active_slots.store(0, Ordering::Relaxed);
+        self.hold_voice_active.store(false, Ordering::Relaxed);
         self.loop_ctrl.reset_idle();
     }
 }
 
 /// Core 48 kHz mono real-time DSP processor shared across Windows runtime and Linux unit tests.
-/// Runs Clean Mic -> LoopTester (Voice Lab 4s) -> Modular DSP Rack (up to 12 nodes) with
-/// clickless HRP Bypass and 80 ms preset transitions, performing ZERO heap allocations per block.
+/// Runs Clean Mic -> LoopTester (Voice Lab 4s) -> Modular DSP Rack (up to 12 nodes) ->
+/// Lock-Free 4-Slot Soundboard Mixer & Private Headphone Cue with ZERO heap allocations per block.
 pub struct DspPipeline {
     clean_mic: CleanMicChain,
     rack: TransitionRack,
     loop_tester: LoopTester,
+    soundboard: SoundboardMixer,
     clean_buf: [f32; DSP_BLOCK_SIZE],
     rack_buf: [f32; DSP_BLOCK_SIZE],
+    voice_out_buf: [f32; DSP_BLOCK_SIZE],
+    voice_virt_buf: [f32; DSP_BLOCK_SIZE],
+    voice_mon_buf: [f32; DSP_BLOCK_SIZE],
     was_bypass: bool,
     crossfade_remaining: usize,
     crossfade_to_bypass: bool,
@@ -351,7 +440,11 @@ pub struct BlockMetrics {
     pub gate_open: bool,
     pub algorithmic_latency_samples: usize,
     pub mute_virtual_output: bool,
+    pub monitor_has_audio: bool,
+    pub active_soundboard_slots: usize,
     pub retired_rack: Option<Box<CompiledRack>>,
+    pub retired_sounds: [Option<Arc<Vec<f32>>>; SOUNDBOARD_SLOTS],
+    pub retired_sounds_count: usize,
 }
 
 impl DspPipeline {
@@ -363,8 +456,12 @@ impl DspPipeline {
             clean_mic: CleanMicChain::new(clean_mic_params),
             rack: TransitionRack::new(initial_rack),
             loop_tester: LoopTester::new(),
+            soundboard: SoundboardMixer::new(),
             clean_buf: [0.0; DSP_BLOCK_SIZE],
             rack_buf: [0.0; DSP_BLOCK_SIZE],
+            voice_out_buf: [0.0; DSP_BLOCK_SIZE],
+            voice_virt_buf: [0.0; DSP_BLOCK_SIZE],
+            voice_mon_buf: [0.0; DSP_BLOCK_SIZE],
             was_bypass: false,
             crossfade_remaining: 0,
             crossfade_to_bypass: false,
@@ -391,9 +488,25 @@ impl DspPipeline {
         self.rack.set_latency_mode(mode);
     }
 
-    pub fn algorithmic_latency_samples(&self, bypass_hrp: bool) -> usize {
+    pub fn trigger_sound(&mut self, cmd: SoundTriggerCommand) -> Option<Arc<Vec<f32>>> {
+        self.soundboard.trigger_pad(cmd)
+    }
+
+    pub fn stop_sound(&mut self, pad_hash: u64) {
+        self.soundboard.stop_pad(pad_hash);
+    }
+
+    pub fn stop_all_sounds(&mut self) {
+        self.soundboard.stop_all();
+    }
+
+    pub fn trigger_cue(&mut self, kind: PrivateCueKind, route_virtual: bool) {
+        self.soundboard.trigger_cue(kind, route_virtual);
+    }
+
+    pub fn algorithmic_latency_samples(&self, effective_bypass: bool) -> usize {
         let clean_lat = self.clean_mic.latency_samples();
-        let rack_lat = if bypass_hrp {
+        let rack_lat = if effective_bypass {
             0
         } else {
             self.rack.latency_samples()
@@ -401,39 +514,51 @@ impl DspPipeline {
         clean_lat + rack_lat
     }
 
-    /// Processes one 480-sample (10 ms @ 48 kHz) block with zero heap allocations.
-    pub fn process_block(
+    /// Processes one 480-sample (10 ms @ 48 kHz) block with separate virtual (VB-CABLE)
+    /// and monitor (headphone) output buses, performing ZERO heap allocations.
+    #[allow(clippy::too_many_arguments)]
+    pub fn process_block_routed(
         &mut self,
         raw_input: &[f32; DSP_BLOCK_SIZE],
-        output: &mut [f32; DSP_BLOCK_SIZE],
-        bypass_hrp: bool,
+        virtual_out: &mut [f32; DSP_BLOCK_SIZE],
+        monitor_out: &mut [f32; DSP_BLOCK_SIZE],
+        effective_bypass: bool,
+        mic_muted: bool,
+        monitor_voice_enabled: bool,
+        sb_master_gain: f32,
+        sb_duck_floor: f32,
         loop_ctrl: &LoopControl,
     ) -> BlockMetrics {
         let (input_rms_db, input_peak_db, input_rms_linear, input_peak_linear) =
             measure_block_levels(raw_input);
 
-        if bypass_hrp != self.was_bypass {
-            if !bypass_hrp {
+        if effective_bypass != self.was_bypass {
+            if !effective_bypass {
                 self.rack.reset();
             }
             self.crossfade_remaining = DSP_BLOCK_SIZE;
-            self.crossfade_to_bypass = bypass_hrp;
-            self.was_bypass = bypass_hrp;
+            self.crossfade_to_bypass = effective_bypass;
+            self.was_bypass = effective_bypass;
         }
 
         // Stage 1: Clean Mic (Gain -> HPF 80 Hz -> RNNoise -> Gate -> Limiter)
         self.clean_buf.copy_from_slice(raw_input);
         let gate_open = self.clean_mic.process_block(&mut self.clean_buf);
 
+        if mic_muted {
+            self.clean_buf.fill(0.0);
+        }
+
         // Stage 1.5: Voice Lab 4-second LoopTester (post-CleanMic, pre-DSP Rack)
         let mute_virtual_output = self
             .loop_tester
             .process_post_clean_mic(&mut self.clean_buf, loop_ctrl);
+        let loop_playing = loop_ctrl.snapshot().0 == LoopStatus::Playing;
 
-        // Stage 2: Modular DSP Rack (or click-free HRP Bypass)
+        // Stage 2: Modular DSP Rack (or click-free HRP / Hold-to-Voice Bypass)
         let mut retired_rack = None;
-        if bypass_hrp && self.crossfade_remaining == 0 {
-            output.copy_from_slice(&self.clean_buf);
+        if effective_bypass && self.crossfade_remaining == 0 {
+            self.voice_out_buf.copy_from_slice(&self.clean_buf);
         } else {
             retired_rack = self.rack.process_block(&self.clean_buf, &mut self.rack_buf);
 
@@ -445,16 +570,40 @@ impl DspPipeline {
                     } else {
                         1.0 - progress
                     };
-                    output[i] = self.clean_buf[i] * bypass_weight
+                    self.voice_out_buf[i] = self.clean_buf[i] * bypass_weight
                         + self.rack_buf[i] * (1.0 - bypass_weight);
                 }
                 self.crossfade_remaining = 0;
             } else {
-                output.copy_from_slice(&self.rack_buf);
+                self.voice_out_buf.copy_from_slice(&self.rack_buf);
             }
         }
 
-        let (output_rms_db, output_peak_db, _, _) = measure_block_levels(output);
+        // Stage 3: Separate Virtual (VB-CABLE) vs Monitor (Headphones) voice buses + Soundboard Mixer
+        if mute_virtual_output {
+            self.voice_virt_buf.fill(0.0);
+        } else {
+            self.voice_virt_buf.copy_from_slice(&self.voice_out_buf);
+        }
+
+        if monitor_voice_enabled || loop_playing {
+            self.voice_mon_buf.copy_from_slice(&self.voice_out_buf);
+        } else {
+            self.voice_mon_buf.fill(0.0);
+        }
+
+        let mut retired_sounds: [Option<Arc<Vec<f32>>>; SOUNDBOARD_SLOTS] = [None, None, None, None];
+        let mix_status = self.soundboard.mix_block(
+            &self.voice_virt_buf,
+            &self.voice_mon_buf,
+            virtual_out,
+            monitor_out,
+            sb_master_gain,
+            sb_duck_floor,
+            &mut retired_sounds,
+        );
+
+        let (output_rms_db, output_peak_db, _, _) = measure_block_levels(virtual_out);
 
         BlockMetrics {
             input_rms_db,
@@ -463,11 +612,37 @@ impl DspPipeline {
             input_peak_linear,
             output_rms_db,
             output_peak_db,
-            gate_open,
-            algorithmic_latency_samples: self.algorithmic_latency_samples(bypass_hrp),
+            gate_open: gate_open && !mic_muted,
+            algorithmic_latency_samples: self.algorithmic_latency_samples(effective_bypass),
             mute_virtual_output,
+            monitor_has_audio: monitor_voice_enabled || loop_playing || mix_status.monitor_has_audio,
+            active_soundboard_slots: mix_status.active_slots,
             retired_rack,
+            retired_sounds,
+            retired_sounds_count: mix_status.retired_count,
         }
+    }
+
+    /// Backwards-compatible single-bus helper used by unit tests.
+    pub fn process_block(
+        &mut self,
+        raw_input: &[f32; DSP_BLOCK_SIZE],
+        output: &mut [f32; DSP_BLOCK_SIZE],
+        bypass_hrp: bool,
+        loop_ctrl: &LoopControl,
+    ) -> BlockMetrics {
+        let mut mon_scratch = [0.0f32; DSP_BLOCK_SIZE];
+        self.process_block_routed(
+            raw_input,
+            output,
+            &mut mon_scratch,
+            bypass_hrp,
+            false,
+            false,
+            0.85,
+            0.32,
+            loop_ctrl,
+        )
     }
 }
 
@@ -563,7 +738,13 @@ impl AudioEngineState {
 
         let refresh_hz = if cfg.potato_mode { 10 } else { 30 };
         Self {
-            atomics: Arc::new(SharedAtomics::new(&params, cfg.latency_mode, refresh_hz)),
+            atomics: Arc::new(SharedAtomics::new(
+                &params,
+                cfg.latency_mode,
+                cfg.voice_mode,
+                cfg.hold_voice_click_sfx,
+                refresh_hz,
+            )),
             inner: Mutex::new(EngineInner {
                 params,
                 active_preset_id: initial_preset.id.clone(),
@@ -587,6 +768,114 @@ impl AudioEngineState {
         self.atomics
             .refresh_hz
             .store(hz.clamp(5, 60), Ordering::Relaxed);
+    }
+
+    pub fn set_tray_sleeping(&self, sleeping: bool) {
+        self.atomics
+            .tray_sleeping
+            .store(sleeping, Ordering::Relaxed);
+    }
+
+    pub fn active_soundboard_slots(&self) -> usize {
+        self.atomics.sb_active_slots.load(Ordering::Relaxed) as usize
+    }
+
+    pub fn apply_soundboard_settings(&self, settings: &SoundboardSettings) {
+        self.atomics
+            .sb_master_volume
+            .store(settings.master_volume.clamp(0.0, 1.5).to_bits(), Ordering::Relaxed);
+        self.atomics
+            .sb_duck_floor
+            .store(db_to_linear(settings.duck_amount_db).to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn apply_voice_mode_config(&self, mode: VoiceActivationMode, click_sfx: bool) {
+        self.atomics.set_voice_mode(mode);
+        self.atomics
+            .hold_voice_click_sfx
+            .store(click_sfx, Ordering::Relaxed);
+        if mode == VoiceActivationMode::Toggle {
+            self.atomics.hold_voice_active.store(false, Ordering::Relaxed);
+        }
+    }
+
+    pub fn set_bypass_hrp_internal(&self, bypass: bool) {
+        self.atomics.bypass_hrp.store(bypass, Ordering::Relaxed);
+    }
+
+    pub fn is_monitor_enabled(&self) -> bool {
+        self.atomics.monitor_enabled.load(Ordering::Relaxed)
+    }
+
+    pub fn set_monitor_enabled_internal(&self, enabled: bool) {
+        self.atomics.monitor_enabled.store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn is_mic_muted(&self) -> bool {
+        self.atomics.mic_muted.load(Ordering::Relaxed)
+    }
+
+    pub fn set_mic_muted_internal(&self, muted: bool) {
+        self.atomics.mic_muted.store(muted, Ordering::Relaxed);
+    }
+
+    pub fn set_hold_voice_active_internal(&self, active: bool) {
+        let prev = self.atomics.hold_voice_active.swap(active, Ordering::Relaxed);
+        if prev != active
+            && self.atomics.current_voice_mode() == VoiceActivationMode::HoldToVoice
+            && self.atomics.hold_voice_click_sfx.load(Ordering::Relaxed)
+        {
+            let kind = if active {
+                PrivateCueKind::VoiceEngageClick
+            } else {
+                PrivateCueKind::VoiceReleaseClick
+            };
+            let _ = self.send_dsp_command(DspCommand::TriggerPrivateCue {
+                kind,
+                route_virtual: true,
+            });
+        }
+    }
+
+    pub(crate) fn send_dsp_command(&self, cmd: DspCommand) -> Result<(), String> {
+        let guard = self
+            .inner
+            .lock()
+            .map_err(|_| "Verrou interne du moteur audio corrompu.".to_string())?;
+        if let Some(runtime) = &guard.runtime {
+            runtime
+                .cmd_tx
+                .send(cmd)
+                .map_err(|_| "Impossible de transmettre la commande au thread DSP.".to_string())
+        } else {
+            Err("Le moteur audio est arrêté : activez le moteur pour lire les sons dans VB-CABLE / le casque.".to_string())
+        }
+    }
+
+    pub fn stop_all_sounds(&self) {
+        if let Ok(guard) = self.inner.lock() {
+            if let Some(runtime) = &guard.runtime {
+                let _ = runtime.cmd_tx.send(DspCommand::StopAllSounds);
+            }
+        }
+    }
+
+    /// Instantly stops all Soundboard sounds, switches Rack DSP into Clean Mic HRP Bypass,
+    /// and plays an optional private headphone-only confirmation beep (NEVER sent to VB-CABLE).
+    pub fn trigger_panic_hrp_internal(&self, play_private_beep: bool) {
+        self.atomics.bypass_hrp.store(true, Ordering::Relaxed);
+        self.atomics.hold_voice_active.store(false, Ordering::Relaxed);
+        if let Ok(guard) = self.inner.lock() {
+            if let Some(runtime) = &guard.runtime {
+                let _ = runtime.cmd_tx.send(DspCommand::StopAllSounds);
+                if play_private_beep {
+                    let _ = runtime.cmd_tx.send(DspCommand::TriggerPrivateCue {
+                        kind: PrivateCueKind::PanicBeep,
+                        route_virtual: false,
+                    });
+                }
+            }
+        }
     }
 
     /// Loads a preset's DSP chain & macros into the live engine (building off-thread for zero audio blocking).
@@ -700,6 +989,11 @@ impl AudioEngineState {
             bypass_hrp: self.atomics.bypass_hrp.load(Ordering::Relaxed),
             monitor_enabled: self.atomics.monitor_enabled.load(Ordering::Relaxed),
             latency_mode: self.atomics.current_latency_mode(),
+            voice_mode: self.atomics.current_voice_mode(),
+            hold_voice_active: self.atomics.hold_voice_active.load(Ordering::Relaxed),
+            mic_muted: self.atomics.mic_muted.load(Ordering::Relaxed),
+            active_soundboard_slots: self.atomics.sb_active_slots.load(Ordering::Relaxed) as usize,
+            tray_sleeping: self.atomics.tray_sleeping.load(Ordering::Relaxed),
             active_preset_id: guard.active_preset_id.clone(),
             transition_mode: guard.transition_mode,
             dsp_nodes: guard.dsp_nodes.clone(),
@@ -724,6 +1018,7 @@ impl AudioEngineState {
         let mut pending_wav = None;
         if let Ok(mut guard) = self.inner.lock() {
             if let Some(runtime) = &guard.runtime {
+                let _ = runtime.cmd_tx.send(DspCommand::StopAllSounds);
                 let _ = runtime.cmd_tx.send(DspCommand::DetachWavRecorder);
             }
             pending_wav = guard.wav_recorder.take();
@@ -740,7 +1035,12 @@ impl AudioEngineState {
         if let Some(handle) = app {
             let bypass = self.atomics.bypass_hrp.load(Ordering::Relaxed);
             let mode = self.atomics.current_latency_mode();
-            let _ = handle.emit("engine-telemetry", EngineTelemetry::idle(bypass, mode));
+            let voice_mode = self.atomics.current_voice_mode();
+            let mic_muted = self.atomics.mic_muted.load(Ordering::Relaxed);
+            let _ = handle.emit(
+                "engine-telemetry",
+                EngineTelemetry::idle(bypass, mode, voice_mode, mic_muted),
+            );
             let _ = handle.emit(
                 "audio-level",
                 super::monitor::AudioLevelPayload::silent(false),
@@ -816,13 +1116,32 @@ pub fn start_engine(
     engine: State<'_, AudioEngineState>,
     config_state: State<'_, ConfigState>,
     monitor_state: State<'_, AudioMonitorState>,
+    soundboard_state: State<'_, SoundboardState>,
 ) -> Result<EngineStateSnapshot, String> {
     monitor_state.stop(None);
     engine.stop(None);
 
     let cfg = config_state.snapshot()?;
+
+    // Safety guard: refuse to open WASAPI streams if input and virtual output form a VB-CABLE Larsen loop.
+    if let Ok(devices) = super::devices::list_audio_devices_internal() {
+        let guard = super::devices::is_loopback_risk(
+            &devices,
+            cfg.input_device_id.as_deref(),
+            cfg.virtual_output_device_id.as_deref(),
+            cfg.monitor_device_id.as_deref(),
+        );
+        if guard.has_loopback_risk {
+            return Err(guard.reason.unwrap_or_else(|| {
+                "Boucle audio VB-CABLE détectée (risque de larsen). Sélectionnez votre micro physique en entrée.".to_string()
+            }));
+        }
+    }
+
     let refresh_hz = if cfg.potato_mode { 10 } else { 30 };
     engine.set_telemetry_refresh_hz(refresh_hz);
+    engine.apply_voice_mode_config(cfg.voice_mode, cfg.hold_voice_click_sfx);
+    engine.apply_soundboard_settings(&soundboard_state.settings());
 
     let (params, nodes, assets_dir) = {
         let guard = engine
@@ -883,6 +1202,62 @@ pub fn stop_engine(
     engine: State<'_, AudioEngineState>,
 ) -> Result<EngineStateSnapshot, String> {
     engine.stop(Some(&app));
+    engine.snapshot()
+}
+
+#[tauri::command]
+pub fn set_voice_mode(
+    engine: State<'_, AudioEngineState>,
+    config_state: State<'_, ConfigState>,
+    voice_mode: VoiceActivationMode,
+    hold_click_sfx: Option<bool>,
+) -> Result<EngineStateSnapshot, String> {
+    let click = hold_click_sfx.unwrap_or_else(|| {
+        config_state
+            .snapshot()
+            .map(|c| c.hold_voice_click_sfx)
+            .unwrap_or(true)
+    });
+    engine.apply_voice_mode_config(voice_mode, click);
+    let _ = config_state.update_and_persist(|cfg| {
+        cfg.voice_mode = voice_mode;
+        cfg.hold_voice_click_sfx = click;
+    });
+    engine.snapshot()
+}
+
+#[tauri::command]
+pub fn set_hold_voice_active(
+    engine: State<'_, AudioEngineState>,
+    active: bool,
+) -> Result<bool, String> {
+    engine.set_hold_voice_active_internal(active);
+    Ok(active)
+}
+
+#[tauri::command]
+pub fn set_mic_muted(
+    app: AppHandle,
+    engine: State<'_, AudioEngineState>,
+    muted: bool,
+) -> Result<bool, String> {
+    engine.set_mic_muted_internal(muted);
+    let _ = app.emit("voxlab-state-sync", "mic-mute");
+    Ok(muted)
+}
+
+#[tauri::command]
+pub fn trigger_panic_hrp(
+    app: AppHandle,
+    engine: State<'_, AudioEngineState>,
+    config_state: State<'_, ConfigState>,
+) -> Result<EngineStateSnapshot, String> {
+    let play_beep = config_state
+        .snapshot()
+        .map(|c| c.panic_beep_enabled)
+        .unwrap_or(true);
+    engine.trigger_panic_hrp_internal(play_beep);
+    let _ = app.emit("voxlab-state-sync", "panic-hrp");
     engine.snapshot()
 }
 
@@ -1416,24 +1791,19 @@ mod platform {
                                 .store(available as u32, Ordering::Relaxed);
                         }
 
-                        if is_monitor && !atomics.monitor_enabled.load(Ordering::Relaxed) {
-                            if available > 0 {
-                                if let Ok(chunk) = consumer.read_chunk(available) {
-                                    chunk.commit_all();
-                                }
-                            }
-                            primed = false;
-                            last_sample = 0.0;
-                            let zero = <$ty as Sample>::EQUILIBRIUM;
-                            data.fill(zero);
-                            return;
-                        }
-
                         if available > OUTPUT_DRIFT_HIGH_WATER {
                             let to_drop = available - OUTPUT_DRIFT_TARGET;
                             if let Ok(chunk) = consumer.read_chunk(to_drop) {
                                 chunk.commit_all();
                             }
+                        }
+
+                        if is_monitor && available == 0 && last_sample.abs() < 1e-4 {
+                            primed = false;
+                            last_sample = 0.0;
+                            let zero = <$ty as Sample>::EQUILIBRIUM;
+                            data.fill(zero);
+                            return;
                         }
 
                         let gain = f32::from_bits(if is_monitor {
@@ -1489,6 +1859,12 @@ mod platform {
         Ok((stream, sample_rate))
     }
 
+    #[allow(dead_code)]
+    enum RetireItem {
+        Rack(Box<CompiledRack>),
+        Sound(Arc<Vec<f32>>),
+    }
+
     pub fn start_engine_runtime(
         app: AppHandle,
         cfg: &AppConfig,
@@ -1525,8 +1901,8 @@ mod platform {
             monitor_cons,
         } = rings;
 
-        // Off-thread retirement channel so old CompiledRack Box drops NEVER run on the DSP thread.
-        let (retire_tx, retire_rx) = crossbeam_channel::unbounded::<Box<CompiledRack>>();
+        // Off-thread retirement channel so Box<CompiledRack> and Arc<Vec<f32>> drops NEVER run on the DSP thread.
+        let (retire_tx, retire_rx) = crossbeam_channel::unbounded::<RetireItem>();
 
         let stop_flag = Arc::new(AtomicBool::new(false));
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
@@ -1690,9 +2066,10 @@ mod platform {
             .name("voxlab-dsp-engine".to_string())
             .spawn(move || {
                 let mut raw_buf = [0.0f32; DSP_BLOCK_SIZE];
-                let mut out_buf = [0.0f32; DSP_BLOCK_SIZE];
-                let mut silent_buf = [0.0f32; DSP_BLOCK_SIZE];
+                let mut virt_buf = [0.0f32; DSP_BLOCK_SIZE];
+                let mut mon_buf = [0.0f32; DSP_BLOCK_SIZE];
                 let mut cpu_smoothed = 0.0f32;
+                let mut monitor_tail_blocks = 0usize;
                 let mut wav_prod: Option<(Producer<f32>, Arc<AtomicU64>)> = None;
 
                 while !dsp_stop.load(Ordering::Relaxed) {
@@ -1705,7 +2082,7 @@ mod platform {
                             }
                             DspCommand::SwapRack { rack, transition } => {
                                 if let Some(retired) = dsp_pipeline.swap_rack(rack, transition) {
-                                    let _ = retire_tx.send(retired);
+                                    let _ = retire_tx.send(RetireItem::Rack(retired));
                                 }
                             }
                             DspCommand::SetLatencyMode(mode) => {
@@ -1716,6 +2093,23 @@ mod platform {
                             }
                             DspCommand::DetachWavRecorder => {
                                 wav_prod = None;
+                            }
+                            DspCommand::TriggerSound(sound_cmd) => {
+                                if let Some(old_sound) = dsp_pipeline.trigger_sound(sound_cmd) {
+                                    let _ = retire_tx.send(RetireItem::Sound(old_sound));
+                                }
+                            }
+                            DspCommand::StopSound(hash) => {
+                                dsp_pipeline.stop_sound(hash);
+                            }
+                            DspCommand::StopAllSounds => {
+                                dsp_pipeline.stop_all_sounds();
+                            }
+                            DspCommand::TriggerPrivateCue {
+                                kind,
+                                route_virtual,
+                            } => {
+                                dsp_pipeline.trigger_cue(kind, route_virtual);
                             }
                         }
                     }
@@ -1740,32 +2134,51 @@ mod platform {
                     }
 
                     let bypass_hrp = dsp_atomics.bypass_hrp.load(Ordering::Relaxed);
-                    let metrics = dsp_pipeline.process_block(
+                    let voice_mode = dsp_atomics.current_voice_mode();
+                    let hold_active = dsp_atomics.hold_voice_active.load(Ordering::Relaxed);
+                    let effective_bypass = bypass_hrp
+                        || (voice_mode == crate::config::VoiceActivationMode::HoldToVoice
+                            && !hold_active);
+                    let mic_muted = dsp_atomics.mic_muted.load(Ordering::Relaxed);
+                    let monitor_voice = dsp_atomics.monitor_enabled.load(Ordering::Relaxed);
+                    let sb_master =
+                        f32::from_bits(dsp_atomics.sb_master_volume.load(Ordering::Relaxed));
+                    let sb_duck_floor =
+                        f32::from_bits(dsp_atomics.sb_duck_floor.load(Ordering::Relaxed));
+
+                    let mut metrics = dsp_pipeline.process_block_routed(
                         &raw_buf,
-                        &mut out_buf,
-                        bypass_hrp,
+                        &mut virt_buf,
+                        &mut mon_buf,
+                        effective_bypass,
+                        mic_muted,
+                        monitor_voice,
+                        sb_master,
+                        sb_duck_floor,
                         &dsp_atomics.loop_ctrl,
                     );
 
-                    if let Some(retired) = metrics.retired_rack {
-                        let _ = retire_tx.send(retired);
+                    if let Some(retired) = metrics.retired_rack.take() {
+                        let _ = retire_tx.send(RetireItem::Rack(retired));
+                    }
+                    for slot in metrics
+                        .retired_sounds
+                        .iter_mut()
+                        .take(metrics.retired_sounds_count)
+                    {
+                        if let Some(arc) = slot.take() {
+                            let _ = retire_tx.send(RetireItem::Sound(arc));
+                        }
                     }
 
-                    // Push processed (or muted during Voice Lab loop auditioning) audio to VB-CABLE
-                    let virt_src: &[f32; DSP_BLOCK_SIZE] = if metrics.mute_virtual_output {
-                        silent_buf.fill(0.0);
-                        &silent_buf
-                    } else {
-                        &out_buf
-                    };
-
+                    // Push virtual bus (voice + non-preview soundboard) to VB-CABLE
                     if virtual_prod.slots() >= DSP_BLOCK_SIZE {
                         if let Ok(mut chunk) = virtual_prod.write_chunk(DSP_BLOCK_SIZE) {
                             let (first, second) = chunk.as_mut_slices();
                             let n1 = first.len();
-                            first.copy_from_slice(&virt_src[..n1]);
+                            first.copy_from_slice(&virt_buf[..n1]);
                             if !second.is_empty() {
-                                second.copy_from_slice(&virt_src[n1..]);
+                                second.copy_from_slice(&virt_buf[n1..]);
                             }
                             chunk.commit_all();
                         }
@@ -1773,30 +2186,34 @@ mod platform {
                         dsp_atomics.xruns.fetch_add(1, Ordering::Relaxed);
                     }
 
-                    // Push processed audio to Headphone Monitor ring buffer if Hear Myself is enabled
-                    if dsp_atomics.monitor_enabled.load(Ordering::Relaxed)
-                        && monitor_prod.slots() >= DSP_BLOCK_SIZE
-                    {
+                    // Push monitor bus (Hear Myself voice + Soundboard preview + Private HRP beep)
+                    if metrics.monitor_has_audio {
+                        monitor_tail_blocks = 4;
+                    }
+                    if monitor_tail_blocks > 0 && monitor_prod.slots() >= DSP_BLOCK_SIZE {
+                        if !metrics.monitor_has_audio {
+                            monitor_tail_blocks -= 1;
+                        }
                         if let Ok(mut chunk) = monitor_prod.write_chunk(DSP_BLOCK_SIZE) {
                             let (first, second) = chunk.as_mut_slices();
                             let n1 = first.len();
-                            first.copy_from_slice(&out_buf[..n1]);
+                            first.copy_from_slice(&mon_buf[..n1]);
                             if !second.is_empty() {
-                                second.copy_from_slice(&out_buf[n1..]);
+                                second.copy_from_slice(&mon_buf[n1..]);
                             }
                             chunk.commit_all();
                         }
                     }
 
-                    // Push processed voice into lock-free WAV recorder ring buffer if recording
+                    // Push virtual bus into lock-free WAV recorder ring buffer if recording
                     if let Some((ref mut prod, ref written)) = wav_prod {
                         if prod.slots() >= DSP_BLOCK_SIZE {
                             if let Ok(mut chunk) = prod.write_chunk(DSP_BLOCK_SIZE) {
                                 let (first, second) = chunk.as_mut_slices();
                                 let n1 = first.len();
-                                first.copy_from_slice(&out_buf[..n1]);
+                                first.copy_from_slice(&virt_buf[..n1]);
                                 if !second.is_empty() {
-                                    second.copy_from_slice(&out_buf[n1..]);
+                                    second.copy_from_slice(&virt_buf[n1..]);
                                 }
                                 chunk.commit_all();
                             }
@@ -1845,6 +2262,9 @@ mod platform {
                         .gate_open
                         .store(metrics.gate_open, Ordering::Relaxed);
                     dsp_atomics
+                        .sb_active_slots
+                        .store(metrics.active_soundboard_slots as u32, Ordering::Relaxed);
+                    dsp_atomics
                         .latency_ms
                         .store(total_latency_ms.to_bits(), Ordering::Relaxed);
                     dsp_atomics
@@ -1854,19 +2274,25 @@ mod platform {
             })
             .map_err(|e| format!("Impossible de créer le thread DSP audio : {e}"))?;
 
-        // Thread 3: Throttled telemetry emitter + off-thread rack deallocator (zero drop on DSP thread)
+        // Thread 3: Throttled telemetry emitter + off-thread deallocator (zero drop on DSP thread)
         let tel_atomics = Arc::clone(&atomics);
         let tel_stop = Arc::clone(&stop_flag);
         let telemetry_handle = thread::Builder::new()
             .name("voxlab-telemetry".to_string())
             .spawn(move || loop {
-                // Free any retired racks safely off the real-time audio thread
+                // Free any retired racks & soundboard buffers safely off the real-time audio thread
                 while let Ok(retired) = retire_rx.try_recv() {
                     drop(retired);
                 }
 
-                let hz = tel_atomics.refresh_hz.load(Ordering::Relaxed).clamp(5, 60);
-                let interval = Duration::from_millis((1000 / hz) as u64);
+                let tray_sleeping = tel_atomics.tray_sleeping.load(Ordering::Relaxed);
+                let interval = if tray_sleeping {
+                    Duration::from_millis(500) // Low-footprint Tray mode (2 Hz)
+                } else {
+                    let hz = tel_atomics.refresh_hz.load(Ordering::Relaxed).clamp(5, 60);
+                    Duration::from_millis((1000 / hz) as u64)
+                };
+
                 match stop_rx.recv_timeout(interval) {
                     Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -1876,23 +2302,25 @@ mod platform {
                         let telemetry = tel_atomics.snapshot_telemetry();
                         let _ = app.emit("engine-telemetry", telemetry);
 
-                        let peak_linear = f32::from_bits(
-                            tel_atomics.input_peak_linear.load(Ordering::Relaxed),
-                        );
-                        let rms_linear = f32::from_bits(
-                            tel_atomics.input_rms_linear.load(Ordering::Relaxed),
-                        );
-                        let _ = app.emit(
-                            "audio-level",
-                            AudioLevelPayload {
-                                rms_db: telemetry.input_rms_db,
-                                peak_db: telemetry.input_peak_db,
-                                rms_linear,
-                                peak_linear,
-                                clipping: peak_linear >= 0.99,
-                                active: telemetry.is_running,
-                            },
-                        );
+                        if !tray_sleeping {
+                            let peak_linear = f32::from_bits(
+                                tel_atomics.input_peak_linear.load(Ordering::Relaxed),
+                            );
+                            let rms_linear = f32::from_bits(
+                                tel_atomics.input_rms_linear.load(Ordering::Relaxed),
+                            );
+                            let _ = app.emit(
+                                "audio-level",
+                                AudioLevelPayload {
+                                    rms_db: telemetry.input_rms_db,
+                                    peak_db: telemetry.input_peak_db,
+                                    rms_linear,
+                                    peak_linear,
+                                    clipping: peak_linear >= 0.99,
+                                    active: telemetry.is_running,
+                                },
+                            );
+                        }
                     }
                 }
             })

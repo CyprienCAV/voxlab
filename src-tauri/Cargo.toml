@@ -1,6 +1,6 @@
 [package]
 name = "voxlab"
-version = "0.1.0"
+version = "1.0.0"
 description = "VOXLAB — Open-source real-time voice modifier and RP audio studio for Windows 10/11"
 authors = ["CyprienCAV"]
 license = "MIT"
@@ -26,6 +26,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 directories = "5"
@@ -35,6 +37,7 @@ crossbeam-channel = "0.5"
 realfft = "3.5"
 rustfft = "6.4"
 hound = "3.5"
+symphonia = { version = "0.5", default-features = false, features = ["pcm", "wav", "mp3", "ogg", "vorbis"] }
 flate2 = "1"
 base64 = "0.22"
 zip = { version = "2", default-features = false, features = ["deflate"] }

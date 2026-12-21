@@ -249,6 +249,139 @@ export interface MicProfile {
   limiterEnabled: boolean;
 }
 
+export type VoiceActivationMode = 'toggle' | 'hold_to_voice';
+export type SoundPlayMode = 'once' | 'loop' | 'hold';
+export type BuiltinSoundKind =
+  | 'snail_ring'
+  | 'receiver_click'
+  | 'ship_bell'
+  | 'foghorn'
+  | 'thunder_swell'
+  | 'radio_squelch'
+  | 'censor_beep_1k';
+
+export interface SceneDefinition {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  presetId: string;
+  soundboardPage: string | null;
+  monitorEnabled: boolean;
+  bypassHrp: boolean;
+  hotkey: string | null;
+}
+
+export interface SoundboardPad {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  category: string;
+  page: string;
+  volume: number;
+  playMode: SoundPlayMode;
+  hotkey: string | null;
+  autoNormalize: boolean;
+  duckMic: boolean;
+  favorite: boolean;
+  builtIn: boolean;
+  builtinKind?: BuiltinSoundKind | null;
+  fileName?: string | null;
+  durationSec: number;
+}
+
+export interface SoundboardSettings {
+  enabled: boolean;
+  masterVolume: number;
+  routeToVirtual: boolean;
+  routeToMonitor: boolean;
+  duckAmountDb: number;
+  pages: string[];
+  activePage: string;
+}
+
+export interface SoundboardSnapshot {
+  settings: SoundboardSettings;
+  pads: SoundboardPad[];
+  activeSlotCount: number;
+}
+
+export type HotkeyAction =
+  | { type: 'hold_to_voice' }
+  | { type: 'panic_hrp' }
+  | { type: 'stop_all_sounds' }
+  | { type: 'toggle_mic_mute' }
+  | { type: 'toggle_monitor' }
+  | { type: 'next_favorite_voice' }
+  | { type: 'prev_favorite_voice' }
+  | { type: 'toggle_compact_window' }
+  | { type: 'activate_preset'; preset_id: string }
+  | { type: 'activate_scene'; scene_id: string }
+  | { type: 'play_sound_pad'; pad_id: string };
+
+export interface HotkeyBinding {
+  id: string;
+  action: HotkeyAction;
+  accelerator: string | null;
+}
+
+export interface HotkeyConfig {
+  enabled: boolean;
+  bindings: HotkeyBinding[];
+}
+
+export interface HotkeyWarning {
+  kind: 'duplicate' | 'gmod_ptt' | string;
+  severity: 'error' | 'warning' | string;
+  accelerator: string;
+  bindingIds: string[];
+  message: string;
+}
+
+export interface HotkeySyncStatus {
+  enabled: boolean;
+  platformAvailable: boolean;
+  registeredCount: number;
+  failedAccelerators: string[];
+  warnings: HotkeyWarning[];
+  platformNote: string | null;
+}
+
+export interface LoopbackCheckResult {
+  hasLoopbackRisk: boolean;
+  monitorIsVbcable: boolean;
+  resolvedInputName: string | null;
+  resolvedVirtualName: string | null;
+  reason: string | null;
+}
+
+export interface BackupExportResult {
+  filePath: string;
+  fileName: string;
+  sizeBytes: number;
+  presetsCount: number;
+  soundboardFilesCount: number;
+}
+
+export interface BackupImportResult {
+  restoredConfig: boolean;
+  restoredPresets: number;
+  restoredSoundboard: boolean;
+  restoredAudioFiles: number;
+}
+
+export interface UpdateCheckResult {
+  status: 'up_to_date' | 'available' | 'error' | string;
+  currentVersion: string;
+  latestVersion: string | null;
+  releaseNotes: string | null;
+  releaseUrl: string;
+  canAutoInstall: boolean;
+  signingConfigured: boolean;
+  message: string;
+}
+
 export interface AppConfig {
   theme: ThemeId;
   animatedTheme: boolean;
@@ -269,6 +402,16 @@ export interface AppConfig {
   favoritePresetIds: string[];
   recentPresetIds: string[];
   catalogUrl: string;
+  // Milestone 5 optional features
+  voiceMode: VoiceActivationMode;
+  holdVoiceClickSfx: boolean;
+  panicBeepEnabled: boolean;
+  scenesEnabled: boolean;
+  activeSceneId: string | null;
+  scenes: SceneDefinition[];
+  hotkeys: HotkeyConfig;
+  lowFootprintTrayMode: boolean;
+  autoCheckUpdates: boolean;
 }
 
 export interface AppInfo {
@@ -344,6 +487,11 @@ export interface EngineTelemetry {
   loopMuteVirtual: boolean;
   isRecordingWav: boolean;
   wavRecordingSec: number;
+  voiceMode: VoiceActivationMode;
+  holdVoiceActive: boolean;
+  micMuted: boolean;
+  activeSoundboardSlots: number;
+  traySleeping: boolean;
 }
 
 export interface EngineStateSnapshot {
@@ -351,6 +499,11 @@ export interface EngineStateSnapshot {
   bypassHrp: boolean;
   monitorEnabled: boolean;
   latencyMode: LatencyMode;
+  voiceMode: VoiceActivationMode;
+  holdVoiceActive: boolean;
+  micMuted: boolean;
+  activeSoundboardSlots: number;
+  traySleeping: boolean;
   activePresetId: string;
   transitionMode: TransitionMode;
   dspNodes: DspNode[];
@@ -406,10 +559,54 @@ export const IDLE_ENGINE_TELEMETRY: EngineTelemetry = {
   loopMuteVirtual: true,
   isRecordingWav: false,
   wavRecordingSec: 0.0,
+  voiceMode: 'toggle',
+  holdVoiceActive: false,
+  micMuted: false,
+  activeSoundboardSlots: 0,
+  traySleeping: false,
 };
 
 export const DEFAULT_CATALOG_URL =
   'https://raw.githubusercontent.com/CyprienCAV/voxlab-catalog/main/catalog.json';
+
+export const DEFAULT_SCENES: SceneDefinition[] = [
+  {
+    id: 'hrp-chill',
+    name: 'HRP / Chill',
+    icon: 'shield',
+    color: '#22c55e',
+    presetId: 'original',
+    soundboardPage: 'Radio & Utility',
+    monitorEnabled: false,
+    bypassHrp: true,
+    hotkey: null,
+  },
+  {
+    id: 'event-rp',
+    name: 'Event RP',
+    icon: 'sparkles',
+    color: '#d8b88c',
+    presetId: 'escargophone',
+    soundboardPage: 'RP / Pirate',
+    monitorEnabled: false,
+    bypassHrp: false,
+    hotkey: null,
+  },
+];
+
+export const DEFAULT_HOTKEY_CONFIG: HotkeyConfig = {
+  enabled: false,
+  bindings: [
+    { id: 'hk-hold-voice', action: { type: 'hold_to_voice' }, accelerator: null },
+    { id: 'hk-panic-hrp', action: { type: 'panic_hrp' }, accelerator: null },
+    { id: 'hk-stop-sounds', action: { type: 'stop_all_sounds' }, accelerator: null },
+    { id: 'hk-mic-mute', action: { type: 'toggle_mic_mute' }, accelerator: null },
+    { id: 'hk-monitor', action: { type: 'toggle_monitor' }, accelerator: null },
+    { id: 'hk-next-fav', action: { type: 'next_favorite_voice' }, accelerator: null },
+    { id: 'hk-prev-fav', action: { type: 'prev_favorite_voice' }, accelerator: null },
+    { id: 'hk-compact-window', action: { type: 'toggle_compact_window' }, accelerator: null },
+  ],
+};
 
 export const DEFAULT_CONFIG: AppConfig = {
   theme: 'obsidian-gold',
@@ -431,10 +628,20 @@ export const DEFAULT_CONFIG: AppConfig = {
   favoritePresetIds: ['escargophone', 'demon-boss'],
   recentPresetIds: ['original'],
   catalogUrl: DEFAULT_CATALOG_URL,
+  voiceMode: 'toggle',
+  holdVoiceClickSfx: true,
+  panicBeepEnabled: true,
+  scenesEnabled: true,
+  activeSceneId: null,
+  scenes: DEFAULT_SCENES,
+  hotkeys: DEFAULT_HOTKEY_CONFIG,
+  lowFootprintTrayMode: true,
+  autoCheckUpdates: false,
 };
 
 const WEB_PREVIEW_STORAGE_KEY = 'voxlab.webPreview.config';
 const WEB_PREVIEW_PRESETS_KEY = 'voxlab.webPreview.presets';
+const WEB_PREVIEW_SOUNDBOARD_KEY = 'voxlab.webPreview.soundboard';
 
 export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -660,24 +867,180 @@ let webPreviewTimer: number | null = null;
 let webPreviewBypassHrp = false;
 let webPreviewMonitorEnabled = false;
 let webPreviewLoopMuteVirtual = true;
+let webPreviewMicMuted = false;
+let webPreviewHoldVoiceActive = false;
+
+const WEB_BUILTIN_SOUNDBOARD: SoundboardSnapshot = {
+  settings: {
+    enabled: true,
+    masterVolume: 0.85,
+    routeToVirtual: true,
+    routeToMonitor: true,
+    duckAmountDb: -10.0,
+    pages: ['RP / Pirate', 'Radio & Utility'],
+    activePage: 'RP / Pirate',
+  },
+  pads: [
+    {
+      id: 'sb-snail-ring',
+      name: 'Sonnerie Escargot',
+      color: '#d8b88c',
+      icon: 'phone',
+      category: 'radio',
+      page: 'RP / Pirate',
+      volume: 0.85,
+      playMode: 'once',
+      hotkey: null,
+      autoNormalize: true,
+      duckMic: false,
+      favorite: true,
+      builtIn: true,
+      builtinKind: 'snail_ring',
+      fileName: null,
+      durationSec: 1.55,
+    },
+    {
+      id: 'sb-receiver-click',
+      name: 'Déclic Combiné',
+      color: '#f59e0b',
+      icon: 'click',
+      category: 'radio',
+      page: 'RP / Pirate',
+      volume: 0.85,
+      playMode: 'once',
+      hotkey: null,
+      autoNormalize: true,
+      duckMic: false,
+      favorite: true,
+      builtIn: true,
+      builtinKind: 'receiver_click',
+      fileName: null,
+      durationSec: 0.21,
+    },
+    {
+      id: 'sb-ship-bell',
+      name: 'Cloche de Navire',
+      color: '#eab308',
+      icon: 'bell',
+      category: 'marine',
+      page: 'RP / Pirate',
+      volume: 0.85,
+      playMode: 'once',
+      hotkey: null,
+      autoNormalize: true,
+      duckMic: false,
+      favorite: true,
+      builtIn: true,
+      builtinKind: 'ship_bell',
+      fileName: null,
+      durationSec: 2.15,
+    },
+    {
+      id: 'sb-foghorn',
+      name: 'Corne de Brume',
+      color: '#06b6d4',
+      icon: 'horn',
+      category: 'marine',
+      page: 'RP / Pirate',
+      volume: 0.85,
+      playMode: 'once',
+      hotkey: null,
+      autoNormalize: true,
+      duckMic: true,
+      favorite: true,
+      builtIn: true,
+      builtinKind: 'foghorn',
+      fileName: null,
+      durationSec: 2.35,
+    },
+    {
+      id: 'sb-thunder-swell',
+      name: 'Tonnerre & Houle',
+      color: '#6366f1',
+      icon: 'storm',
+      category: 'marine',
+      page: 'RP / Pirate',
+      volume: 0.85,
+      playMode: 'once',
+      hotkey: null,
+      autoNormalize: true,
+      duckMic: false,
+      favorite: false,
+      builtIn: true,
+      builtinKind: 'thunder_swell',
+      fileName: null,
+      durationSec: 2.65,
+    },
+    {
+      id: 'sb-radio-squelch',
+      name: 'Squelch Radio',
+      color: '#22c55e',
+      icon: 'radio',
+      category: 'radio',
+      page: 'Radio & Utility',
+      volume: 0.85,
+      playMode: 'once',
+      hotkey: null,
+      autoNormalize: true,
+      duckMic: false,
+      favorite: true,
+      builtIn: true,
+      builtinKind: 'radio_squelch',
+      fileName: null,
+      durationSec: 0.24,
+    },
+    {
+      id: 'sb-censor-1k',
+      name: 'Bip Censure 1 kHz',
+      color: '#ef4444',
+      icon: 'beep',
+      category: 'utility',
+      page: 'Radio & Utility',
+      volume: 0.85,
+      playMode: 'once',
+      hotkey: null,
+      autoNormalize: true,
+      duckMic: true,
+      favorite: true,
+      builtIn: true,
+      builtinKind: 'censor_beep_1k',
+      fileName: null,
+      durationSec: 0.45,
+    },
+  ],
+  activeSlotCount: 0,
+};
 
 function readWebPreviewConfig(): AppConfig {
   try {
     const raw = window.localStorage.getItem(WEB_PREVIEW_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_CONFIG, micProfiles: {} };
+    if (!raw) return structuredClone(DEFAULT_CONFIG);
     const parsed = JSON.parse(raw) as Partial<AppConfig>;
     return {
-      ...DEFAULT_CONFIG,
+      ...structuredClone(DEFAULT_CONFIG),
       ...parsed,
       micProfiles: parsed.micProfiles ?? {},
       favoritePresetIds: parsed.favoritePresetIds ?? DEFAULT_CONFIG.favoritePresetIds,
       recentPresetIds: parsed.recentPresetIds ?? DEFAULT_CONFIG.recentPresetIds,
+      scenes:
+        Array.isArray(parsed.scenes) && parsed.scenes.length > 0
+          ? parsed.scenes
+          : structuredClone(DEFAULT_SCENES),
+      hotkeys: parsed.hotkeys
+        ? {
+            enabled: Boolean(parsed.hotkeys.enabled),
+            bindings:
+              Array.isArray(parsed.hotkeys.bindings) && parsed.hotkeys.bindings.length > 0
+                ? parsed.hotkeys.bindings
+                : structuredClone(DEFAULT_HOTKEY_CONFIG.bindings),
+          }
+        : structuredClone(DEFAULT_HOTKEY_CONFIG),
       animatedTheme: parsed.potatoMode
         ? false
         : (parsed.animatedTheme ?? DEFAULT_CONFIG.animatedTheme),
     };
   } catch {
-    return { ...DEFAULT_CONFIG, micProfiles: {} };
+    return structuredClone(DEFAULT_CONFIG);
   }
 }
 
@@ -692,6 +1055,70 @@ function writeWebPreviewConfig(config: AppConfig): AppConfig {
     // Ignore storage quota errors
   }
   return sanitized;
+}
+
+function readWebPreviewSoundboard(): SoundboardSnapshot {
+  try {
+    const raw = window.localStorage.getItem(WEB_PREVIEW_SOUNDBOARD_KEY);
+    if (!raw) {
+      window.localStorage.setItem(
+        WEB_PREVIEW_SOUNDBOARD_KEY,
+        JSON.stringify(WEB_BUILTIN_SOUNDBOARD),
+      );
+      return structuredClone(WEB_BUILTIN_SOUNDBOARD);
+    }
+    const parsed = JSON.parse(raw) as SoundboardSnapshot;
+    if (!parsed?.settings || !Array.isArray(parsed?.pads)) {
+      return structuredClone(WEB_BUILTIN_SOUNDBOARD);
+    }
+    return parsed;
+  } catch {
+    return structuredClone(WEB_BUILTIN_SOUNDBOARD);
+  }
+}
+
+function writeWebPreviewSoundboard(sb: SoundboardSnapshot): SoundboardSnapshot {
+  try {
+    window.localStorage.setItem(WEB_PREVIEW_SOUNDBOARD_KEY, JSON.stringify(sb));
+  } catch {
+    // Ignore
+  }
+  return sb;
+}
+
+export function analyzeLocalHotkeyWarnings(bindings: HotkeyBinding[]): HotkeyWarning[] {
+  const warnings: HotkeyWarning[] = [];
+  const byAccel = new Map<string, string[]>();
+  const gmodKeys = new Set(['K', 'X', 'V']);
+
+  for (const b of bindings) {
+    const acc = (b.accelerator ?? '').trim();
+    if (!acc) continue;
+    const list = byAccel.get(acc) ?? [];
+    list.push(b.id);
+    byAccel.set(acc, list);
+    if (gmodKeys.has(acc.toUpperCase())) {
+      warnings.push({
+        kind: 'gmod_ptt',
+        severity: 'warning',
+        accelerator: acc,
+        bindingIds: [b.id],
+        message: `La touche « ${acc} » est souvent utilisée pour le Push-to-Talk de Garry's Mod (avertissement non bloquant).`,
+      });
+    }
+  }
+  for (const [acc, ids] of byAccel.entries()) {
+    if (ids.length > 1) {
+      warnings.push({
+        kind: 'duplicate',
+        severity: 'error',
+        accelerator: acc,
+        bindingIds: ids,
+        message: `Doublon détecté : le raccourci « ${acc} » est assigné à plusieurs actions.`,
+      });
+    }
+  }
+  return warnings;
 }
 
 function readWebPreviewPresets(): VoicePreset[] {
@@ -751,6 +1178,11 @@ function buildWebPreviewSnapshot(): EngineStateSnapshot {
     bypassHrp: webPreviewBypassHrp,
     monitorEnabled: webPreviewMonitorEnabled,
     latencyMode: cfg.latencyMode,
+    voiceMode: cfg.voiceMode,
+    holdVoiceActive: webPreviewHoldVoiceActive,
+    micMuted: webPreviewMicMuted,
+    activeSoundboardSlots: 0,
+    traySleeping: false,
     activePresetId: active.id,
     transitionMode: active.transitionMode,
     dspNodes: active.nodes,
@@ -770,6 +1202,9 @@ function buildWebPreviewSnapshot(): EngineStateSnapshot {
       bypassHrp: webPreviewBypassHrp,
       latencyMode: cfg.latencyMode,
       loopMuteVirtual: webPreviewLoopMuteVirtual,
+      voiceMode: cfg.voiceMode,
+      holdVoiceActive: webPreviewHoldVoiceActive,
+      micMuted: webPreviewMicMuted,
     },
     activeInputName: null,
     activeVirtualName: null,
@@ -786,7 +1221,7 @@ function buildWebPreviewSnapshot(): EngineStateSnapshot {
 }
 
 // ---------------------------------------------------------------------------
-// Public IPC Bridge — Milestones 1, 2 & 3
+// Public IPC Bridge — Milestones 1, 2, 3, 4 & 5
 // ---------------------------------------------------------------------------
 
 export async function getConfig(): Promise<AppConfig> {
@@ -802,7 +1237,7 @@ export async function saveConfig(config: AppConfig): Promise<AppConfig> {
 export async function getAppInfo(): Promise<AppInfo> {
   if (isTauriRuntime()) return invoke<AppInfo>('get_app_info');
   return {
-    version: '0.1.0',
+    version: '1.0.0',
     os: 'Web Preview (Browser)',
     arch: 'web',
     isPortable: false,
@@ -1301,3 +1736,323 @@ export async function openExternalUrl(url: string): Promise<void> {
   if (isTauriRuntime()) return invoke<void>('open_external_url', { url });
   window.open(url, '_blank', 'noopener,noreferrer');
 }
+
+// ---------------------------------------------------------------------------
+// Milestone 5: Soundboard, RP Tools, Scenes, Loopback Guard, Hotkeys, Backup, Updater, Compact
+// ---------------------------------------------------------------------------
+
+export async function checkLoopbackGuard(): Promise<LoopbackCheckResult> {
+  if (isTauriRuntime()) return invoke<LoopbackCheckResult>('check_loopback_guard');
+  return {
+    hasLoopbackRisk: false,
+    monitorIsVbcable: false,
+    resolvedInputName: null,
+    resolvedVirtualName: null,
+    reason: null,
+  };
+}
+
+export async function setVoiceMode(
+  voiceMode: VoiceActivationMode,
+  holdClickSfx?: boolean,
+): Promise<EngineStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<EngineStateSnapshot>('set_voice_mode', {
+      voiceMode,
+      holdClickSfx: holdClickSfx ?? null,
+    });
+  }
+  const cfg = readWebPreviewConfig();
+  writeWebPreviewConfig({
+    ...cfg,
+    voiceMode,
+    holdVoiceClickSfx: holdClickSfx ?? cfg.holdVoiceClickSfx,
+  });
+  return buildWebPreviewSnapshot();
+}
+
+export async function setHoldVoiceActive(active: boolean): Promise<boolean> {
+  if (isTauriRuntime()) return invoke<boolean>('set_hold_voice_active', { active });
+  webPreviewHoldVoiceActive = active;
+  return active;
+}
+
+export async function setMicMuted(muted: boolean): Promise<boolean> {
+  if (isTauriRuntime()) return invoke<boolean>('set_mic_muted', { muted });
+  webPreviewMicMuted = muted;
+  return muted;
+}
+
+export async function triggerPanicHrp(): Promise<EngineStateSnapshot> {
+  if (isTauriRuntime()) return invoke<EngineStateSnapshot>('trigger_panic_hrp');
+  webPreviewBypassHrp = true;
+  webPreviewHoldVoiceActive = false;
+  return buildWebPreviewSnapshot();
+}
+
+// --- Soundboard ---
+
+export async function getSoundboardState(): Promise<SoundboardSnapshot> {
+  if (isTauriRuntime()) return invoke<SoundboardSnapshot>('get_soundboard_state');
+  return readWebPreviewSoundboard();
+}
+
+export async function updateSoundboardSettings(
+  settings: SoundboardSettings,
+): Promise<SoundboardSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<SoundboardSnapshot>('update_soundboard_settings', { settings });
+  }
+  const current = readWebPreviewSoundboard();
+  return writeWebPreviewSoundboard({ ...current, settings });
+}
+
+export async function playSoundboardPad(
+  padId: string,
+  previewOnly = false,
+): Promise<SoundPlayMode> {
+  if (isTauriRuntime()) {
+    return invoke<SoundPlayMode>('play_soundboard_pad', { padId, previewOnly });
+  }
+  const pad = readWebPreviewSoundboard().pads.find((p) => p.id === padId);
+  return pad?.playMode ?? 'once';
+}
+
+export async function stopSoundboardPad(padId: string): Promise<void> {
+  if (isTauriRuntime()) return invoke<void>('stop_soundboard_pad', { padId });
+}
+
+export async function stopAllSoundboard(): Promise<void> {
+  if (isTauriRuntime()) return invoke<void>('stop_all_soundboard');
+}
+
+export async function importSoundboardAudio(
+  fileName: string,
+  bytes: number[],
+  page?: string,
+  category?: string,
+): Promise<SoundboardSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<SoundboardSnapshot>('import_soundboard_audio', {
+      fileName,
+      bytes,
+      page: page ?? null,
+      category: category ?? null,
+    });
+  }
+  const current = readWebPreviewSoundboard();
+  const name = fileName.replace(/\.[^/.]+$/, '') || 'Nouveau Son';
+  const targetPage = page || current.settings.activePage || 'RP / Pirate';
+  const pad: SoundboardPad = {
+    id: `sb-web-${Date.now().toString(36)}`,
+    name,
+    color: '#d8b88c',
+    icon: 'music',
+    category: category || 'custom',
+    page: targetPage,
+    volume: 0.85,
+    playMode: 'once',
+    hotkey: null,
+    autoNormalize: true,
+    duckMic: false,
+    favorite: false,
+    builtIn: false,
+    builtinKind: null,
+    fileName,
+    durationSec: 1.5,
+  };
+  return writeWebPreviewSoundboard({
+    ...current,
+    pads: [...current.pads, pad],
+  });
+}
+
+export async function updateSoundboardPad(pad: SoundboardPad): Promise<SoundboardSnapshot> {
+  if (isTauriRuntime()) return invoke<SoundboardSnapshot>('update_soundboard_pad', { pad });
+  const current = readWebPreviewSoundboard();
+  const nextPads = current.pads.map((p) => (p.id === pad.id ? pad : p));
+  return writeWebPreviewSoundboard({ ...current, pads: nextPads });
+}
+
+export async function deleteSoundboardPad(padId: string): Promise<SoundboardSnapshot> {
+  if (isTauriRuntime()) return invoke<SoundboardSnapshot>('delete_soundboard_pad', { padId });
+  const current = readWebPreviewSoundboard();
+  return writeWebPreviewSoundboard({
+    ...current,
+    pads: current.pads.filter((p) => p.id !== padId),
+  });
+}
+
+export async function addSoundboardPage(name: string): Promise<SoundboardSnapshot> {
+  if (isTauriRuntime()) return invoke<SoundboardSnapshot>('add_soundboard_page', { name });
+  const current = readWebPreviewSoundboard();
+  const trimmed = name.trim();
+  if (!trimmed) return current;
+  const pages = current.settings.pages.includes(trimmed)
+    ? current.settings.pages
+    : [...current.settings.pages, trimmed];
+  return writeWebPreviewSoundboard({
+    ...current,
+    settings: { ...current.settings, pages, activePage: trimmed },
+  });
+}
+
+export async function deleteSoundboardPage(name: string): Promise<SoundboardSnapshot> {
+  if (isTauriRuntime()) return invoke<SoundboardSnapshot>('delete_soundboard_page', { name });
+  const current = readWebPreviewSoundboard();
+  if (current.settings.pages.length <= 1) return current;
+  const pages = current.settings.pages.filter((p) => p !== name);
+  const fallback = pages[0];
+  const pads = current.pads.map((p) => (p.page === name ? { ...p, page: fallback } : p));
+  return writeWebPreviewSoundboard({
+    ...current,
+    pads,
+    settings: {
+      ...current.settings,
+      pages,
+      activePage: current.settings.activePage === name ? fallback : current.settings.activePage,
+    },
+  });
+}
+
+// --- Quick RP Scenes ---
+
+export async function listScenes(): Promise<SceneDefinition[]> {
+  if (isTauriRuntime()) return invoke<SceneDefinition[]>('list_scenes');
+  return readWebPreviewConfig().scenes;
+}
+
+export async function saveScene(scene: SceneDefinition): Promise<SceneDefinition[]> {
+  if (isTauriRuntime()) return invoke<SceneDefinition[]>('save_scene', { scene });
+  const cfg = readWebPreviewConfig();
+  const idx = cfg.scenes.findIndex((s) => s.id === scene.id);
+  const scenes =
+    idx >= 0 ? cfg.scenes.map((s, i) => (i === idx ? scene : s)) : [...cfg.scenes, scene];
+  writeWebPreviewConfig({ ...cfg, scenes });
+  return scenes;
+}
+
+export async function deleteScene(sceneId: string): Promise<SceneDefinition[]> {
+  if (isTauriRuntime()) return invoke<SceneDefinition[]>('delete_scene', { sceneId });
+  const cfg = readWebPreviewConfig();
+  const scenes = cfg.scenes.filter((s) => s.id !== sceneId);
+  writeWebPreviewConfig({
+    ...cfg,
+    scenes,
+    activeSceneId: cfg.activeSceneId === sceneId ? null : cfg.activeSceneId,
+  });
+  return scenes;
+}
+
+export async function activateScene(sceneId: string): Promise<EngineStateSnapshot> {
+  if (isTauriRuntime()) return invoke<EngineStateSnapshot>('activate_scene', { sceneId });
+  const cfg = readWebPreviewConfig();
+  const scene = cfg.scenes.find((s) => s.id === sceneId);
+  if (scene) {
+    webPreviewBypassHrp = scene.bypassHrp;
+    webPreviewMonitorEnabled = scene.monitorEnabled;
+    writeWebPreviewConfig({
+      ...cfg,
+      activePresetId: scene.presetId,
+      activeSceneId: scene.id,
+    });
+    if (scene.soundboardPage) {
+      const sb = readWebPreviewSoundboard();
+      writeWebPreviewSoundboard({
+        ...sb,
+        settings: { ...sb.settings, activePage: scene.soundboardPage },
+      });
+    }
+  }
+  return buildWebPreviewSnapshot();
+}
+
+// --- Global Hotkeys ---
+
+export async function getHotkeysStatus(): Promise<HotkeySyncStatus> {
+  if (isTauriRuntime()) return invoke<HotkeySyncStatus>('get_hotkeys_status');
+  const cfg = readWebPreviewConfig();
+  const warnings = analyzeLocalHotkeyWarnings(cfg.hotkeys.bindings);
+  const count = cfg.hotkeys.enabled
+    ? cfg.hotkeys.bindings.filter((b) => Boolean(b.accelerator)).length
+    : 0;
+  return {
+    enabled: cfg.hotkeys.enabled,
+    platformAvailable: false,
+    registeredCount: count,
+    failedAccelerators: [],
+    warnings,
+    platformNote: "Aperçu Web : l'enregistrement système des raccourcis globaux nécessite Tauri Desktop.",
+  };
+}
+
+export async function saveHotkeysConfig(hotkeys: HotkeyConfig): Promise<HotkeySyncStatus> {
+  if (isTauriRuntime()) return invoke<HotkeySyncStatus>('save_hotkeys_config', { hotkeys });
+  const cfg = readWebPreviewConfig();
+  writeWebPreviewConfig({ ...cfg, hotkeys });
+  return getHotkeysStatus();
+}
+
+// --- Full Backup (.zip) ---
+
+export async function exportFullBackup(): Promise<BackupExportResult> {
+  if (isTauriRuntime()) return invoke<BackupExportResult>('export_full_backup');
+  throw new Error("L'export de sauvegarde .zip nécessite l'application desktop native (Tauri).");
+}
+
+export async function importFullBackup(bytes: number[]): Promise<BackupImportResult> {
+  if (isTauriRuntime()) return invoke<BackupImportResult>('import_full_backup', { bytes });
+  throw new Error("La restauration de sauvegarde .zip nécessite l'application desktop native (Tauri).");
+}
+
+// --- Optional Auto-Updater ---
+
+export async function checkForUpdates(): Promise<UpdateCheckResult> {
+  if (isTauriRuntime()) return invoke<UpdateCheckResult>('check_for_updates');
+  return {
+    status: 'up_to_date',
+    currentVersion: '1.0.0',
+    latestVersion: '1.0.0',
+    releaseNotes: null,
+    releaseUrl: 'https://github.com/CyprienCAV/voxlab/releases',
+    canAutoInstall: false,
+    signingConfigured: false,
+    message: 'VOXLAB v1.0.0 (Aperçu Web).',
+  };
+}
+
+export async function installUpdate(): Promise<void> {
+  if (isTauriRuntime()) return invoke<void>('install_update');
+  throw new Error("L'installation automatique nécessite l'application Windows native (Tauri).");
+}
+
+// --- Compact Mini-Window & Multi-window Sync ---
+
+export async function toggleCompactWindow(): Promise<boolean> {
+  if (isTauriRuntime()) return invoke<boolean>('toggle_compact_window');
+  window.open(`${window.location.origin}${window.location.pathname}?compact=1`, 'voxlab-compact', 'width=350,height=520');
+  return true;
+}
+
+export async function showMainStudioWindow(): Promise<void> {
+  if (isTauriRuntime()) return invoke<void>('show_main_studio_window');
+}
+
+export async function subscribeStateSync(
+  callback: (reason: string) => void,
+): Promise<UnlistenFn> {
+  if (isTauriRuntime()) {
+    return listen<string>('voxlab-state-sync', (event) => callback(event.payload));
+  }
+  return () => {};
+}
+
+export async function subscribeTrayMode(
+  callback: (sleeping: boolean) => void,
+): Promise<UnlistenFn> {
+  if (isTauriRuntime()) {
+    return listen<boolean>('tray-mode-changed', (event) => callback(Boolean(event.payload)));
+  }
+  return () => {};
+}
+

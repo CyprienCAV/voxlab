@@ -3,13 +3,16 @@ use crate::audio::dsp::pitch_formant::{
     LatencyMode, FORMANT_MAX_SEMITONES, FORMANT_MIN_SEMITONES, PITCH_MAX_SEMITONES,
     PITCH_MIN_SEMITONES,
 };
+use crate::audio::engine::AudioEngineState;
+use crate::audio::soundboard::SoundboardState;
+use crate::hotkeys::HotkeyConfig;
 use directories::BaseDirs;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 pub const VALID_THEMES: &[&str] = &[
     "obsidian-gold",
@@ -25,6 +28,91 @@ pub const DEFAULT_CATALOG_URL: &str =
     "https://raw.githubusercontent.com/CyprienCAV/voxlab-catalog/main/catalog.json";
 
 pub type MicProfile = CleanMicParams;
+
+/// Optional voice activation mode: standard Toggle or Hold-to-Voice (Push-to-Voice).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceActivationMode {
+    #[default]
+    Toggle,
+    HoldToVoice,
+}
+
+fn default_scene_icon() -> String {
+    "sparkles".to_string()
+}
+fn default_scene_color() -> String {
+    "#d8b88c".to_string()
+}
+
+/// Optional quick RP scene combining active voice + soundboard page + monitor & HRP bypass state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneDefinition {
+    pub id: String,
+    pub name: String,
+    #[serde(default = "default_scene_icon")]
+    pub icon: String,
+    #[serde(default = "default_scene_color")]
+    pub color: String,
+    pub preset_id: String,
+    #[serde(default)]
+    pub soundboard_page: Option<String>,
+    #[serde(default)]
+    pub monitor_enabled: bool,
+    #[serde(default)]
+    pub bypass_hrp: bool,
+    #[serde(default)]
+    pub hotkey: Option<String>,
+}
+
+impl SceneDefinition {
+    pub fn sanitized(mut self) -> Self {
+        self.id = crate::audio::soundboard::sanitize_id(&self.id);
+        if self.id.is_empty() {
+            self.id = "scene-custom".to_string();
+        }
+        if self.name.trim().is_empty() {
+            self.name = self.id.clone();
+        }
+        if self.preset_id.trim().is_empty() {
+            self.preset_id = "original".to_string();
+        }
+        self.hotkey = self
+            .hotkey
+            .as_deref()
+            .map(crate::hotkeys::normalize_accelerator)
+            .filter(|s| !s.is_empty());
+        self
+    }
+}
+
+pub fn default_scenes() -> Vec<SceneDefinition> {
+    vec![
+        SceneDefinition {
+            id: "hrp-chill".to_string(),
+            name: "HRP / Chill".to_string(),
+            icon: "shield".to_string(),
+            color: "#22c55e".to_string(),
+            preset_id: "original".to_string(),
+            soundboard_page: Some("Radio & Utility".to_string()),
+            monitor_enabled: false,
+            bypass_hrp: true,
+            hotkey: None,
+        },
+        SceneDefinition {
+            id: "event-rp".to_string(),
+            name: "Event RP".to_string(),
+            icon: "sparkles".to_string(),
+            color: "#d8b88c".to_string(),
+            preset_id: "escargophone".to_string(),
+            soundboard_page: Some("RP / Pirate".to_string()),
+            monitor_enabled: false,
+            bypass_hrp: false,
+            hotkey: None,
+        },
+    ]
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -51,6 +139,16 @@ pub struct AppConfig {
     pub recent_preset_ids: Vec<String>,
     // Milestone 4 additions (configurable remote catalog URL)
     pub catalog_url: String,
+    // Milestone 5 additions (all optional & backwards-compatible via #[serde(default)])
+    pub voice_mode: VoiceActivationMode,
+    pub hold_voice_click_sfx: bool,
+    pub panic_beep_enabled: bool,
+    pub scenes_enabled: bool,
+    pub active_scene_id: Option<String>,
+    pub scenes: Vec<SceneDefinition>,
+    pub hotkeys: HotkeyConfig,
+    pub low_footprint_tray_mode: bool,
+    pub auto_check_updates: bool,
 }
 
 impl Default for AppConfig {
@@ -75,6 +173,15 @@ impl Default for AppConfig {
             favorite_preset_ids: vec!["escargophone".to_string(), "demon-boss".to_string()],
             recent_preset_ids: vec!["original".to_string()],
             catalog_url: DEFAULT_CATALOG_URL.to_string(),
+            voice_mode: VoiceActivationMode::Toggle,
+            hold_voice_click_sfx: true,
+            panic_beep_enabled: true,
+            scenes_enabled: true,
+            active_scene_id: None,
+            scenes: default_scenes(),
+            hotkeys: HotkeyConfig::default(),
+            low_footprint_tray_mode: true,
+            auto_check_updates: false,
         }
     }
 }
@@ -126,6 +233,12 @@ impl AppConfig {
         for profile in self.mic_profiles.values_mut() {
             *profile = profile.sanitized();
         }
+        self.scenes = self
+            .scenes
+            .into_iter()
+            .map(SceneDefinition::sanitized)
+            .collect();
+        self.hotkeys = self.hotkeys.sanitized();
         self
     }
 }
@@ -162,6 +275,18 @@ impl ConfigState {
         }
     }
 
+    pub fn reload_from_disk(&self) -> Result<AppConfig, String> {
+        let fresh = read_config_file(&self.config_path)
+            .unwrap_or_default()
+            .sanitize();
+        let mut guard = self
+            .config
+            .write()
+            .map_err(|_| "Verrou interne de configuration corrompu.".to_string())?;
+        *guard = fresh.clone();
+        Ok(fresh)
+    }
+
     pub fn presets_dir(&self) -> PathBuf {
         self.storage_dir.join("presets")
     }
@@ -182,6 +307,10 @@ impl ConfigState {
         self.storage_dir.join("cache")
     }
 
+    pub fn soundboard_dir(&self) -> PathBuf {
+        self.storage_dir.join("soundboard")
+    }
+
     pub fn snapshot(&self) -> Result<AppConfig, String> {
         self.config
             .read()
@@ -193,6 +322,13 @@ impl ConfigState {
         self.config
             .read()
             .map(|cfg| cfg.minimize_to_tray)
+            .unwrap_or(true)
+    }
+
+    pub fn low_footprint_tray_mode(&self) -> bool {
+        self.config
+            .read()
+            .map(|cfg| cfg.low_footprint_tray_mode)
             .unwrap_or(true)
     }
 
@@ -307,9 +443,10 @@ pub fn get_config(state: State<'_, ConfigState>) -> Result<AppConfig, String> {
 
 #[tauri::command]
 pub fn save_config(
-    app: tauri::AppHandle,
+    app: AppHandle,
     state: State<'_, ConfigState>,
-    engine: State<'_, crate::audio::engine::AudioEngineState>,
+    engine: State<'_, AudioEngineState>,
+    sb: State<'_, SoundboardState>,
     config: AppConfig,
 ) -> Result<AppConfig, String> {
     let sanitized = config.sanitize();
@@ -325,6 +462,10 @@ pub fn save_config(
 
     let _ = crate::update_tray_language(&app, &sanitized.language);
     engine.set_telemetry_refresh_hz(if sanitized.potato_mode { 10 } else { 30 });
+    engine.apply_voice_mode_config(sanitized.voice_mode, sanitized.hold_voice_click_sfx);
+
+    let effective_hk = crate::hotkeys::collect_effective_hotkeys(&sanitized, Some(&sb));
+    let _ = crate::hotkeys::apply_hotkeys(&app, &effective_hk);
 
     Ok(sanitized)
 }
@@ -339,4 +480,141 @@ pub fn get_app_info(state: State<'_, ConfigState>) -> Result<AppInfo, String> {
         config_path: state.config_path.to_string_lossy().into_owned(),
         storage_dir: state.storage_dir.to_string_lossy().into_owned(),
     })
+}
+
+// ---------------------------------------------------------------------------
+// Quick RP Scenes IPC Commands
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub fn list_scenes(state: State<'_, ConfigState>) -> Result<Vec<SceneDefinition>, String> {
+    Ok(state.snapshot()?.scenes)
+}
+
+#[tauri::command]
+pub fn save_scene(
+    app: AppHandle,
+    state: State<'_, ConfigState>,
+    sb: State<'_, SoundboardState>,
+    scene: SceneDefinition,
+) -> Result<Vec<SceneDefinition>, String> {
+    let clean = scene.sanitized();
+    let updated = state.update_and_persist(|cfg| {
+        if let Some(existing) = cfg.scenes.iter_mut().find(|s| s.id == clean.id) {
+            *existing = clean.clone();
+        } else {
+            cfg.scenes.push(clean.clone());
+        }
+    })?;
+    let effective_hk = crate::hotkeys::collect_effective_hotkeys(&updated, Some(&sb));
+    let _ = crate::hotkeys::apply_hotkeys(&app, &effective_hk);
+    let _ = app.emit("voxlab-state-sync", "scenes-updated");
+    Ok(updated.scenes)
+}
+
+#[tauri::command]
+pub fn delete_scene(
+    app: AppHandle,
+    state: State<'_, ConfigState>,
+    sb: State<'_, SoundboardState>,
+    scene_id: String,
+) -> Result<Vec<SceneDefinition>, String> {
+    let updated = state.update_and_persist(|cfg| {
+        cfg.scenes.retain(|s| s.id != scene_id);
+        if cfg.active_scene_id.as_deref() == Some(scene_id.as_str()) {
+            cfg.active_scene_id = None;
+        }
+    })?;
+    let effective_hk = crate::hotkeys::collect_effective_hotkeys(&updated, Some(&sb));
+    let _ = crate::hotkeys::apply_hotkeys(&app, &effective_hk);
+    let _ = app.emit("voxlab-state-sync", "scenes-updated");
+    Ok(updated.scenes)
+}
+
+pub fn activate_scene_internal(
+    app: &AppHandle,
+    config_state: &ConfigState,
+    engine: &AudioEngineState,
+    sb: &SoundboardState,
+    scene_id: &str,
+) -> Result<crate::audio::engine::EngineStateSnapshot, String> {
+    let cfg = config_state.snapshot()?;
+    let scene = cfg
+        .scenes
+        .iter()
+        .find(|s| s.id == scene_id)
+        .cloned()
+        .ok_or_else(|| format!("Scène RP introuvable : {scene_id}"))?;
+
+    // 1. Activate associated voice preset
+    let _ = crate::packs::activate_preset_internal(config_state, engine, &scene.preset_id)?;
+
+    // 2. Apply bypass & headphone monitor state
+    engine.set_bypass_hrp_internal(scene.bypass_hrp);
+    engine.set_monitor_enabled_internal(scene.monitor_enabled);
+
+    // 3. Switch Soundboard active page if specified
+    if let Some(ref page) = scene.soundboard_page {
+        let _ = sb.set_active_page(page);
+    }
+
+    // 4. Persist active scene id
+    let sid = scene.id.clone();
+    let _ = config_state.update_and_persist(|c| {
+        c.active_scene_id = Some(sid);
+    });
+
+    let _ = app.emit("voxlab-state-sync", "scene-activated");
+    engine.snapshot()
+}
+
+#[tauri::command]
+pub fn activate_scene(
+    app: AppHandle,
+    config_state: State<'_, ConfigState>,
+    engine: State<'_, AudioEngineState>,
+    sb: State<'_, SoundboardState>,
+    scene_id: String,
+) -> Result<crate::audio::engine::EngineStateSnapshot, String> {
+    activate_scene_internal(&app, &config_state, &engine, &sb, &scene_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scenes_and_m5_config_serialize_and_deserialize_cleanly() {
+        let mut cfg = AppConfig::default();
+        assert_eq!(cfg.voice_mode, VoiceActivationMode::Toggle);
+        assert_eq!(cfg.scenes.len(), 2);
+
+        cfg.voice_mode = VoiceActivationMode::HoldToVoice;
+        cfg.scenes.push(SceneDefinition {
+            id: "Boss Raid!".into(),
+            name: "Boss Raid".into(),
+            icon: "flame".into(),
+            color: "#ef4444".into(),
+            preset_id: "demon-boss".into(),
+            soundboard_page: Some("RP / Pirate".into()),
+            monitor_enabled: true,
+            bypass_hrp: false,
+            hotkey: Some("alt + f10".into()),
+        });
+
+        let json = serde_json::to_string(&cfg).expect("serialize config");
+        let parsed: AppConfig = serde_json::from_str::<AppConfig>(&json)
+            .expect("deserialize config")
+            .sanitize();
+        assert_eq!(parsed.voice_mode, VoiceActivationMode::HoldToVoice);
+        let boss = parsed
+            .scenes
+            .iter()
+            .find(|s| s.id == "boss-raid")
+            .expect("sanitized scene id");
+        assert_eq!(boss.preset_id, "demon-boss");
+        assert_eq!(boss.hotkey.as_deref(), Some("Alt+F10"));
+        assert!(boss.monitor_enabled);
+        assert!(!boss.bypass_hrp);
+    }
 }

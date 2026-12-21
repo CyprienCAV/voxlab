@@ -210,19 +210,19 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
                     id: "eq_radio".into(),
                     enabled: true,
                     config: DspNodeConfig::EqBandpass {
-                        low_cut_hz: 420.0,
-                        high_cut_hz: 3_100.0,
-                        mid_freq_hz: 1_450.0,
+                        low_cut_hz: 460.0,
+                        high_cut_hz: 3_250.0,
+                        mid_freq_hz: 1_650.0,
                         mid_gain_db: 5.5,
-                        resonance: 1.5,
+                        resonance: 1.45,
                     },
                 },
                 DspNode {
                     id: "sat_radio".into(),
                     enabled: true,
                     config: DspNodeConfig::Saturation {
-                        drive: 0.38,
-                        tone: 0.55,
+                        drive: 0.34,
+                        tone: 0.58,
                         output_gain_db: -1.5,
                     },
                 },
@@ -232,7 +232,7 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
                     config: DspNodeConfig::Convolver {
                         ir_preset: IrPreset::TinySpeaker,
                         ir_file: None,
-                        wet: 0.55,
+                        wet: 0.48,
                     },
                 },
                 DspNode {
@@ -241,8 +241,8 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
                     config: DspNodeConfig::VocalTrigger {
                         mode: VocalTriggerMode::DenDenStatic,
                         threshold_db: -38.0,
-                        release_ms: 180.0,
-                        sfx_gain_db: -14.0,
+                        release_ms: 170.0,
+                        sfx_gain_db: -15.5,
                         start_sfx_file: None,
                         end_sfx_file: None,
                     },
@@ -252,38 +252,38 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
                 MacroDefinition {
                     id: "m_static".into(),
                     label: "Grésillement".into(),
-                    value: 0.55,
+                    value: 0.48,
                     targets: vec![
                         MacroTarget {
                             node_id: "trig_denden".into(),
                             param: "sfxGainDb".into(),
                             min: -28.0,
-                            max: -6.0,
+                            max: -8.0,
                         },
                         MacroTarget {
                             node_id: "sat_radio".into(),
                             param: "drive".into(),
-                            min: 0.15,
-                            max: 0.72,
+                            min: 0.14,
+                            max: 0.68,
                         },
                     ],
                 },
                 MacroDefinition {
                     id: "m_speaker".into(),
                     label: "Boîtier Radio".into(),
-                    value: 0.55,
+                    value: 0.48,
                     targets: vec![
                         MacroTarget {
                             node_id: "conv_tiny".into(),
                             param: "wet".into(),
                             min: 0.15,
-                            max: 0.90,
+                            max: 0.82,
                         },
                         MacroTarget {
                             node_id: "eq_radio".into(),
                             param: "midGainDb".into(),
-                            min: 1.0,
-                            max: 10.0,
+                            min: 1.5,
+                            max: 9.0,
                         },
                     ],
                 },
@@ -292,7 +292,7 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
         VoicePreset {
             id: "demon-boss".to_string(),
             name: "Démon / Boss".to_string(),
-            description: "Voix abyssale grave avec double harmonisation (-12/-5 st), léger modulateur en anneau et cathédrale.".to_string(),
+            description: "Voix abyssale grave et intelligible en jeu : double harmonisation (-12/-5 st), coupe-bas net, ring mod maîtrisé et salle courte.".to_string(),
             author: "VOXLAB".to_string(),
             category: "character".to_string(),
             tags: vec!["demon".into(), "boss".into(), "grave".into(), "fantasy".into()],
@@ -306,8 +306,8 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
                     id: "pf_demon".into(),
                     enabled: true,
                     config: DspNodeConfig::PitchFormant {
-                        pitch_semitones: -6.5,
-                        formant_semitones: -4.0,
+                        pitch_semitones: -6.0,
+                        formant_semitones: -3.8,
                         preserve_formants: true,
                         mix: 1.0,
                     },
@@ -317,19 +317,30 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
                     enabled: true,
                     config: DspNodeConfig::Harmonizer {
                         voice1_semitones: -12.0,
-                        voice1_mix: 0.45,
+                        voice1_mix: 0.36,
                         voice2_semitones: -5.0,
-                        voice2_mix: 0.28,
-                        dry_mix: 0.90,
+                        voice2_mix: 0.22,
+                        dry_mix: 0.94,
                     },
                 },
                 DspNode {
                     id: "ring_demon".into(),
                     enabled: true,
                     config: DspNodeConfig::RingMod {
-                        freq_hz: 42.0,
+                        freq_hz: 44.0,
                         waveform: RingModWaveform::Sine,
-                        mix: 0.14,
+                        mix: 0.12,
+                    },
+                },
+                DspNode {
+                    id: "eq_demon_clarity".into(),
+                    enabled: true,
+                    config: DspNodeConfig::EqBandpass {
+                        low_cut_hz: 115.0,
+                        high_cut_hz: 7_200.0,
+                        mid_freq_hz: 2_350.0,
+                        mid_gain_db: 4.0,
+                        resonance: 1.05,
                     },
                 },
                 DspNode {
@@ -338,7 +349,7 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
                     config: DspNodeConfig::Convolver {
                         ir_preset: IrPreset::LargeHall,
                         ir_file: None,
-                        wet: 0.36,
+                        wet: 0.22,
                     },
                 },
             ],
@@ -346,44 +357,44 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
                 MacroDefinition {
                     id: "m_depth".into(),
                     label: "Profondeur".into(),
-                    value: 0.55,
+                    value: 0.50,
                     targets: vec![
                         MacroTarget {
                             node_id: "pf_demon".into(),
                             param: "pitchSemitones".into(),
                             min: -2.0,
-                            max: -10.5,
+                            max: -10.0,
                         },
                         MacroTarget {
                             node_id: "pf_demon".into(),
                             param: "formantSemitones".into(),
                             min: -1.0,
-                            max: -6.5,
+                            max: -6.2,
                         },
                     ],
                 },
                 MacroDefinition {
                     id: "m_aura".into(),
                     label: "Aura Infernale".into(),
-                    value: 0.45,
+                    value: 0.40,
                     targets: vec![
                         MacroTarget {
                             node_id: "harm_demon".into(),
                             param: "voice1Mix".into(),
                             min: 0.10,
-                            max: 0.80,
+                            max: 0.68,
                         },
                         MacroTarget {
                             node_id: "ring_demon".into(),
                             param: "mix".into(),
                             min: 0.0,
-                            max: 0.32,
+                            max: 0.28,
                         },
                         MacroTarget {
                             node_id: "conv_hall".into(),
                             param: "wet".into(),
-                            min: 0.10,
-                            max: 0.65,
+                            min: 0.06,
+                            max: 0.45,
                         },
                     ],
                 },
@@ -392,7 +403,7 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
         VoicePreset {
             id: "cyborg-pacifista".to_string(),
             name: "Cyborg Pacifista".to_string(),
-            description: "Synthèse robotique par Vocoder 14 bandes, Bitcrusher numérique, casque fermé et transition glitch.".to_string(),
+            description: "Synthèse robotique nette par Vocoder 14 bandes, présence médium-aiguë, Bitcrusher, casque sec et transition glitch.".to_string(),
             author: "VOXLAB".to_string(),
             category: "scifi".to_string(),
             tags: vec!["cyborg".into(), "robot".into(), "scifi".into(), "glitch".into()],
@@ -407,7 +418,7 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
                     enabled: true,
                     config: DspNodeConfig::Vocoder {
                         carrier_hz: 112.0,
-                        mix: 0.85,
+                        mix: 0.80,
                     },
                 },
                 DspNode {
@@ -415,8 +426,19 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
                     enabled: true,
                     config: DspNodeConfig::Bitcrusher {
                         downsample: 2,
-                        bits: 10.0,
-                        mix: 0.42,
+                        bits: 10.5,
+                        mix: 0.34,
+                    },
+                },
+                DspNode {
+                    id: "eq_cyborg_clarity".into(),
+                    enabled: true,
+                    config: DspNodeConfig::EqBandpass {
+                        low_cut_hz: 160.0,
+                        high_cut_hz: 6_400.0,
+                        mid_freq_hz: 2_450.0,
+                        mid_gain_db: 3.5,
+                        resonance: 1.15,
                     },
                 },
                 DspNode {
@@ -425,7 +447,7 @@ pub fn builtin_presets() -> Vec<VoicePreset> {
                     config: DspNodeConfig::Convolver {
                         ir_preset: IrPreset::Helmet,
                         ir_file: None,
-                        wet: 0.48,
+                        wet: 0.34,
                     },
                 },
             ],
@@ -954,16 +976,15 @@ pub fn list_presets(config_state: State<'_, ConfigState>) -> Result<Vec<VoicePre
     load_all_presets_with_packs(&config_state.presets_dir(), &config_state.packs_dir())
 }
 
-#[tauri::command]
-pub fn activate_preset(
-    config_state: State<'_, ConfigState>,
-    engine: State<'_, AudioEngineState>,
-    preset_id: String,
+pub fn activate_preset_internal(
+    config_state: &ConfigState,
+    engine: &AudioEngineState,
+    preset_id: &str,
 ) -> Result<EngineStateSnapshot, String> {
     let presets_dir = config_state.presets_dir();
     let packs_dir = config_state.packs_dir();
     let (mut preset, assets_dir) =
-        load_preset_and_assets_dir(&presets_dir, &packs_dir, &preset_id)?;
+        load_preset_and_assets_dir(&presets_dir, &packs_dir, preset_id)?;
     apply_macros_to_nodes(&mut preset.nodes, &preset.macros);
 
     let snapshot = engine.apply_preset_live(
@@ -984,6 +1005,15 @@ pub fn activate_preset(
     });
 
     Ok(snapshot)
+}
+
+#[tauri::command]
+pub fn activate_preset(
+    config_state: State<'_, ConfigState>,
+    engine: State<'_, AudioEngineState>,
+    preset_id: String,
+) -> Result<EngineStateSnapshot, String> {
+    activate_preset_internal(&config_state, &engine, &preset_id)
 }
 
 #[tauri::command]

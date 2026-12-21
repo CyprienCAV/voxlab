@@ -1,9 +1,11 @@
 import {
   AudioLines,
   Compass,
+  Grid,
   MessageSquarePlus,
   PanelLeftClose,
   PanelLeftOpen,
+  PictureInPicture2,
   Settings,
   Sliders,
   type LucideIcon,
@@ -22,6 +24,7 @@ interface NavItem {
 const STUDIO_ITEMS: NavItem[] = [
   { id: 'voices', labelKey: 'nav.voices', icon: AudioLines },
   { id: 'studio', labelKey: 'nav.studio', icon: Sliders },
+  { id: 'soundboard', labelKey: 'nav.soundboard', icon: Grid },
   { id: 'catalog', labelKey: 'nav.catalog', icon: Compass },
 ];
 
@@ -36,9 +39,12 @@ export function Sidebar() {
   const setActivePage = useAppStore((s) => s.setActivePage);
   const collapsed = useAppStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useAppStore((s) => s.toggleSidebar);
-  const version = useAppStore((s) => s.appInfo?.version ?? '0.1.0');
+  const toggleCompactWindow = useAppStore((s) => s.toggleCompactWindow);
+  const version = useAppStore((s) => s.appInfo?.version ?? '1.0.0');
   const engineRunning = useAppStore((s) => s.engineTelemetry.isRunning);
   const bypassHrp = useAppStore((s) => s.engineTelemetry.bypassHrp);
+  const activeSoundSlots = useAppStore((s) => s.engineTelemetry.activeSoundboardSlots);
+  const updateResult = useAppStore((s) => s.updateResult);
 
   const renderNavButton = (item: NavItem) => {
     const Icon = item.icon;
@@ -88,6 +94,15 @@ export function Sidebar() {
                 bypassHrp ? t('studio.health.statusBypass') : t('studio.health.statusRunning')
               }
             />
+          ) : item.id === 'soundboard' && activeSoundSlots > 0 ? (
+            <span className="rounded-md bg-[var(--accent-soft)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--accent-secondary)]">
+              {activeSoundSlots}
+            </span>
+          ) : item.id === 'settings' && updateResult?.status === 'available' ? (
+            <span
+              className="h-2 w-2 rounded-full bg-[var(--accent-primary)]"
+              title={updateResult.message}
+            />
           ) : item.milestoneKey ? (
             <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--text-muted)]">
               {t(item.milestoneKey)}
@@ -114,7 +129,9 @@ export function Sidebar() {
       {/* Brand header — full stacked lockup when expanded, pure V mark when collapsed */}
       <div
         className={`relative mb-5 flex flex-col items-center ${
-          collapsed ? 'gap-2.5 pt-1' : 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/55 px-3 pb-3 pt-4'
+          collapsed
+            ? 'gap-2.5 pt-1'
+            : 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/55 px-3 pb-3 pt-4'
         }`}
       >
         <button
@@ -174,8 +191,24 @@ export function Sidebar() {
         </div>
       </nav>
 
+      {/* Quick Compact Mini-Window Launcher */}
+      <button
+        id="sidebar-compact-btn"
+        type="button"
+        onClick={() => void toggleCompactWindow()}
+        title={t('nav.compactWindowTooltip')}
+        className={`mt-3 flex cursor-pointer items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] ${
+          collapsed ? 'justify-center p-2.5' : 'justify-between px-3 py-2'
+        }`}
+      >
+        <span className="flex items-center gap-2">
+          <PictureInPicture2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+          {!collapsed && <span>{t('nav.compactWindow')}</span>}
+        </span>
+      </button>
+
       {!collapsed && (
-        <div className="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/70 px-3 py-2.5">
+        <div className="mt-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/70 px-3 py-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-[var(--text-primary)]">{t('app.tagline')}</span>
             <span className="font-mono text-[10px] text-[var(--text-muted)]">
