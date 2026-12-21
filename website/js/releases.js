@@ -1,32 +1,68 @@
 /**
- * VOXLAB — Dynamic GitHub Releases Loader with Honest Pre-v1.0 Fallback
+ * VOXLAB — Direct Windows Installer Loader, OS Detector, SmartScreen & What's New
  *
  * Fetches `https://api.github.com/repos/CyprienCAV/voxlab/releases/latest`
- * with short sessionStorage caching (5 min) to spare GitHub API rate limits.
- *
- * - If a release exists: detects Windows installer (.exe / .msi) and portable
- *   archive (.zip), displays version, localized date, real MB size, primary
- *   download CTA, portable link, and expandable release notes accordion.
- * - If 404 or network error: displays an honest "In Development — Preview"
- *   fallback without fabricated download links or benchmark claims.
+ * with short sessionStorage caching (5 min):
+ * - If a release with an `.exe` exists: targets `VOXLAB-Setup.exe` (or first `.exe`)
+ *   directly via `browser_download_url` without redirecting the player to GitHub,
+ *   plus a discreet secondary link for `VOXLAB-Portable.zip` if present.
+ * - After clicking download: reveals a concise 2-step post-download box.
+ * - Pre-v1.0 fallback (404 / no `.exe` / network error): displays a disabled
+ *   "Installateur .exe — v1.0 bientôt disponible" button (no fake link, no GitHub redirect).
+ * - Discreet non-Windows / mobile banner inviting visitors to open the page on Windows 10/11
+ *   with a "Copy link" button.
+ * - `#smartscreen` accordion: explains SmartScreen in 3 lines and displays SHA256SUMS.txt
+ *   checksums when present in the latest release.
+ * - `#whats-new` panel: fed from the release notes (honest pre-v1.0 state before release).
  */
 
 import { getLang, t } from './i18n.js';
 
 const REPO_URL = 'https://github.com/CyprienCAV/voxlab';
+const ACTIONS_URL = `${REPO_URL}/actions`;
 const RELEASES_API = 'https://api.github.com/repos/CyprienCAV/voxlab/releases/latest';
-const CACHE_KEY = 'voxlab_github_release_cache_v1';
+const CACHE_KEY = 'voxlab_github_release_cache_v2';
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
-let latestState = { status: 'loading', release: null };
-let notesExpanded = false;
+let latestState = { status: 'loading', release: null, checksumsText: null, checksumsUrl: null };
+let downloadStarted = false;
+let copyLinkTimer = 0;
 
 const ICONS = {
   download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>`,
-  github: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.59 2 12.253c0 4.53 2.865 8.372 6.839 9.727.5.095.682-.222.682-.493 0-.243-.009-.887-.014-1.741-2.782.619-3.369-1.374-3.369-1.374-.454-1.182-1.11-1.497-1.11-1.497-.908-.636.069-.623.069-.623 1.004.072 1.532 1.057 1.532 1.057.892 1.566 2.341 1.114 2.91.852.092-.663.35-1.114.636-1.371-2.22-.259-4.555-1.138-4.555-5.065 0-1.119.39-2.033 1.029-2.75-.103-.259-.446-1.302.098-2.713 0 0 .84-.275 2.75 1.05A9.364 9.364 0 0 1 12 6.96c.85.004 1.705.118 2.504.345 1.909-1.325 2.747-1.05 2.747-1.05.546 1.411.202 2.454.1 2.713.64.717 1.028 1.631 1.028 2.75 0 3.937-2.339 4.803-4.566 5.057.359.317.678.943.678 1.901 0 1.372-.012 2.479-.012 2.816 0 .274.18.593.688.492C19.138 20.62 22 16.782 22 12.253 22 6.59 17.523 2 12 2Z"/></svg>`,
-  chevron: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
+  clock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
   archive: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>`,
+  check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>`,
+  copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+  windows: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.8 4.4v7.1H3V5.5Zm8.9-1.3L21 3v8.5h-9.1V4.2ZM3 12.6h7.8v7.1L3 18.6v-6Zm8.9 0H21V21l-9.1-1.3v-7.1Z"/></svg>`,
 };
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below
+    }
+  }
+
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    area.style.pointerEvents = 'none';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 function readCache() {
   try {
@@ -72,39 +108,72 @@ function formatReleaseDate(isoDate) {
   }).format(parsed);
 }
 
-function pickWindowsAssets(assets) {
+function pickReleaseAssets(assets) {
   if (!Array.isArray(assets)) {
-    return { installer: null, portable: null };
+    return { installer: null, portable: null, checksums: null };
   }
 
   const valid = assets.filter(
     (a) => a && typeof a.name === 'string' && typeof a.browser_download_url === 'string',
   );
 
-  // Prefer explicit Windows installer (.exe / .msi) not labeled portable
+  // Target VOXLAB-Setup.exe first, then first non-portable .exe, then any .exe
   const installer =
-    valid.find((a) => /\.(exe|msi)$/i.test(a.name) && !/portable/i.test(a.name)) ||
-    valid.find((a) => /\.(exe|msi)$/i.test(a.name)) ||
+    valid.find((a) => /^voxlab-setup\.exe$/i.test(a.name)) ||
+    valid.find((a) => /\.exe$/i.test(a.name) && !/portable/i.test(a.name)) ||
+    valid.find((a) => /\.exe$/i.test(a.name)) ||
     null;
 
-  // Prefer portable .zip or any .zip archive
+  // Target VOXLAB-Portable.zip first, then any portable .zip, then any .zip
   const portable =
+    valid.find((a) => /^voxlab-portable\.zip$/i.test(a.name)) ||
     valid.find((a) => /portable.*\.zip$/i.test(a.name)) ||
     valid.find((a) => /\.zip$/i.test(a.name)) ||
     null;
 
-  return { installer, portable };
+  const checksums =
+    valid.find((a) => /^sha256sums\.txt$/i.test(a.name)) ||
+    valid.find((a) => /sha256.*\.txt$/i.test(a.name)) ||
+    null;
+
+  return { installer, portable, checksums };
 }
 
 /**
- * Safely converts plain GitHub release markdown notes into sanitized DOM elements
- * without injecting untrusted HTML.
+ * Detects whether the current visitor is on non-Windows desktop or mobile.
+ * Returns { isNonWindows: boolean, osKind: 'mobile' | 'mac' | 'linux' | 'other' | 'windows' }.
+ */
+function detectVisitorPlatform() {
+  const ua = String(navigator.userAgent || '');
+  const platform = String(navigator.userAgentData?.platform || navigator.platform || '');
+  const isMobileUa =
+    Boolean(navigator.userAgentData?.mobile) ||
+    /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+  const isIpadDesktopMode = /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
+
+  if (isMobileUa || isIpadDesktopMode) {
+    return { isNonWindows: true, osKind: 'mobile' };
+  }
+  if (/Win/i.test(platform) || /Windows NT/i.test(ua)) {
+    return { isNonWindows: false, osKind: 'windows' };
+  }
+  if (/Mac/i.test(platform) || /Macintosh|Mac OS X/i.test(ua)) {
+    return { isNonWindows: true, osKind: 'mac' };
+  }
+  if (/Linux|X11|CrOS/i.test(platform) || /Linux|X11|CrOS/i.test(ua)) {
+    return { isNonWindows: true, osKind: 'linux' };
+  }
+  return { isNonWindows: true, osKind: 'other' };
+}
+
+/**
+ * Safely renders GitHub release markdown notes using DOM nodes only.
  */
 function appendSafeReleaseNotes(container, markdownText) {
   const source = typeof markdownText === 'string' ? markdownText.trim() : '';
   if (!source) {
     const p = document.createElement('p');
-    p.textContent = t('releases.emptyNotes');
+    p.textContent = t('whatsNew.emptyNotes');
     container.appendChild(p);
     return;
   }
@@ -182,28 +251,117 @@ function appendSafeReleaseNotes(container, markdownText) {
   flushList();
 }
 
+function renderOsBanner(bannerEl) {
+  if (!bannerEl) return;
+  const { isNonWindows, osKind } = detectVisitorPlatform();
+
+  if (!isNonWindows) {
+    bannerEl.hidden = true;
+    bannerEl.innerHTML = '';
+    return;
+  }
+
+  bannerEl.hidden = false;
+  bannerEl.innerHTML = '';
+
+  const textWrap = document.createElement('div');
+  textWrap.className = 'os-banner__text';
+
+  const icon = document.createElement('span');
+  icon.className = 'os-banner__icon';
+  icon.innerHTML = ICONS.windows;
+  textWrap.appendChild(icon);
+
+  const msg = document.createElement('span');
+  msg.textContent =
+    osKind === 'mobile' ? t('releases.osBannerMobile') : t('releases.osBannerDesktop');
+  textWrap.appendChild(msg);
+
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'os-banner__copy';
+  copyBtn.innerHTML = `${ICONS.copy}<span></span>`;
+  copyBtn.querySelector('span').textContent = t('releases.osCopyLink');
+
+  copyBtn.addEventListener('click', async () => {
+    const ok = await copyTextToClipboard(window.location.href);
+    const labelSpan = copyBtn.querySelector('span');
+    if (labelSpan) {
+      labelSpan.textContent = ok ? t('releases.osCopied') : t('releases.osCopyLink');
+    }
+    copyBtn.classList.toggle('is-copied', ok);
+    window.clearTimeout(copyLinkTimer);
+    copyLinkTimer = window.setTimeout(() => {
+      const span = copyBtn.querySelector('span');
+      if (span) span.textContent = t('releases.osCopyLink');
+      copyBtn.classList.remove('is-copied');
+    }, 2200);
+  });
+
+  bannerEl.appendChild(textWrap);
+  bannerEl.appendChild(copyBtn);
+}
+
+function renderPostDownloadBox(container) {
+  const box = document.createElement('div');
+  box.className = 'post-download-box';
+  box.setAttribute('role', 'status');
+
+  const header = document.createElement('div');
+  header.className = 'post-download-box__title';
+  header.innerHTML = `${ICONS.check}<span></span>`;
+  header.querySelector('span').textContent = t('releases.postDownloadTitle');
+  box.appendChild(header);
+
+  const list = document.createElement('ol');
+  list.className = 'post-download-box__steps';
+
+  const s1 = document.createElement('li');
+  s1.textContent = t('releases.postDownloadStep1');
+  list.appendChild(s1);
+
+  const s2 = document.createElement('li');
+  s2.textContent = t('releases.postDownloadStep2');
+  list.appendChild(s2);
+
+  box.appendChild(list);
+
+  const guideLink = document.createElement('a');
+  guideLink.className = 'post-download-box__link';
+  guideLink.href = '#guide-gmod';
+  guideLink.textContent = t('releases.postDownloadGuide');
+  box.appendChild(guideLink);
+
+  container.appendChild(box);
+}
+
 function renderConsole(container) {
   if (!container) return;
   container.innerHTML = '';
 
   if (latestState.status === 'loading') {
-    container.innerHTML = `
-      <div class="release-console__top">
-        <span class="tag tag--accent">${t('releases.loadingBadge')}</span>
-      </div>
-      <p class="release-console__desc">${t('releases.loadingDesc')}</p>
-    `;
+    const top = document.createElement('div');
+    top.className = 'release-console__top';
+    const badge = document.createElement('span');
+    badge.className = 'tag tag--accent';
+    badge.textContent = t('releases.loadingBadge');
+    top.appendChild(badge);
+    container.appendChild(top);
+
+    const desc = document.createElement('p');
+    desc.className = 'release-console__desc';
+    desc.textContent = t('releases.loadingDesc');
+    container.appendChild(desc);
     return;
   }
 
-  if (latestState.status === 'ready' && latestState.release) {
-    const rel = latestState.release;
-    const { installer, portable } = pickWindowsAssets(rel.assets);
-    const version = rel.tag_name || rel.name || 'Release';
-    const dateStr = formatReleaseDate(rel.published_at);
-    const primaryAsset = installer || portable;
-    const primaryHref = primaryAsset ? primaryAsset.browser_download_url : rel.html_url || `${REPO_URL}/releases`;
-    const primarySize = primaryAsset ? formatSizeMb(primaryAsset.size) : null;
+  const release = latestState.status === 'ready' ? latestState.release : null;
+  const { installer, portable } = pickReleaseAssets(release?.assets);
+
+  if (release && installer) {
+    const version = release.tag_name || release.name || 'v1.0';
+    const dateStr = formatReleaseDate(release.published_at);
+    const installerSize = formatSizeMb(installer.size);
     const portableSize = portable ? formatSizeMb(portable.size) : null;
 
     const top = document.createElement('div');
@@ -216,11 +374,12 @@ function renderConsole(container) {
 
     const meta = document.createElement('div');
     meta.className = 'release-console__meta';
-    const metaParts = [];
-    if (dateStr) metaParts.push(`${t('releases.publishedOn')} ${dateStr}`);
-    if (primarySize) metaParts.push(primarySize);
-    metaParts.push('Windows 10/11 (x64)');
-    metaParts.forEach((part, idx) => {
+    const parts = [];
+    if (dateStr) parts.push(`${t('releases.publishedOn')} ${dateStr}`);
+    if (installerSize) parts.push(installerSize);
+    parts.push('Windows 10 / 11 (64-bit)');
+
+    parts.forEach((part, idx) => {
       if (idx > 0) {
         const sep = document.createElement('span');
         sep.className = 'release-console__meta-sep';
@@ -228,7 +387,7 @@ function renderConsole(container) {
         meta.appendChild(sep);
       }
       const span = document.createElement('span');
-      if (part === primarySize) span.className = 'mono';
+      if (part === installerSize) span.className = 'mono';
       span.textContent = part;
       meta.appendChild(span);
     });
@@ -238,71 +397,48 @@ function renderConsole(container) {
     const actions = document.createElement('div');
     actions.className = 'release-console__actions';
 
+    // Direct .exe download link — does NOT redirect the player to GitHub
     const primaryBtn = document.createElement('a');
     primaryBtn.className = 'btn btn--primary';
-    primaryBtn.href = primaryHref;
-    primaryBtn.target = '_blank';
-    primaryBtn.rel = 'noopener noreferrer';
+    primaryBtn.href = installer.browser_download_url;
+    primaryBtn.setAttribute('download', installer.name || 'VOXLAB-Setup.exe');
     primaryBtn.innerHTML = `${ICONS.download}<span></span>`;
-    primaryBtn.querySelector('span').textContent = primarySize
-      ? `${t('releases.ctaDownloadWin')} (${primarySize})`
-      : t('releases.ctaDownloadWin');
+    primaryBtn.querySelector('span').textContent = installerSize
+      ? `${t('releases.ctaInstallExe')} (${installerSize})`
+      : t('releases.ctaInstallExe');
+    primaryBtn.addEventListener('click', () => {
+      downloadStarted = true;
+      renderConsole(container);
+    });
     actions.appendChild(primaryBtn);
 
-    if (portable && portable !== primaryAsset) {
-      const portableBtn = document.createElement('a');
-      portableBtn.className = 'btn btn--secondary';
-      portableBtn.href = portable.browser_download_url;
-      portableBtn.target = '_blank';
-      portableBtn.rel = 'noopener noreferrer';
-      portableBtn.innerHTML = `${ICONS.archive}<span></span>`;
-      portableBtn.querySelector('span').textContent = portableSize
+    if (portable) {
+      const portableLink = document.createElement('a');
+      portableLink.className = 'btn btn--ghost release-console__portable';
+      portableLink.href = portable.browser_download_url;
+      portableLink.setAttribute('download', portable.name || 'VOXLAB-Portable.zip');
+      portableLink.innerHTML = `${ICONS.archive}<span></span>`;
+      portableLink.querySelector('span').textContent = portableSize
         ? `${t('releases.ctaPortable')} (${portableSize})`
         : t('releases.ctaPortable');
-      actions.appendChild(portableBtn);
+      portableLink.addEventListener('click', () => {
+        downloadStarted = true;
+        renderConsole(container);
+      });
+      actions.appendChild(portableLink);
     }
-
-    const allReleasesLink = document.createElement('a');
-    allReleasesLink.className = 'btn btn--ghost';
-    allReleasesLink.href = rel.html_url || `${REPO_URL}/releases`;
-    allReleasesLink.target = '_blank';
-    allReleasesLink.rel = 'noopener noreferrer';
-    allReleasesLink.textContent = t('releases.ctaReleases');
-    actions.appendChild(allReleasesLink);
 
     container.appendChild(actions);
 
-    // Expandable Release Notes accordion
-    const notesWrap = document.createElement('div');
-    notesWrap.className = 'release-notes';
+    if (downloadStarted) {
+      renderPostDownloadBox(container);
+    }
 
-    const toggleBtn = document.createElement('button');
-    toggleBtn.type = 'button';
-    toggleBtn.className = 'release-notes__trigger';
-    toggleBtn.setAttribute('aria-expanded', String(notesExpanded));
-    toggleBtn.setAttribute('aria-controls', 'release-notes-panel');
-    toggleBtn.innerHTML = `<span></span>${ICONS.chevron}`;
-    toggleBtn.querySelector('span').textContent = t('releases.notesToggle');
-
-    const notesPanel = document.createElement('div');
-    notesPanel.id = 'release-notes-panel';
-    notesPanel.className = 'release-notes__body';
-    notesPanel.hidden = !notesExpanded;
-    appendSafeReleaseNotes(notesPanel, rel.body);
-
-    toggleBtn.addEventListener('click', () => {
-      notesExpanded = !notesExpanded;
-      toggleBtn.setAttribute('aria-expanded', String(notesExpanded));
-      notesPanel.hidden = !notesExpanded;
-    });
-
-    notesWrap.appendChild(toggleBtn);
-    notesWrap.appendChild(notesPanel);
-    container.appendChild(notesWrap);
     return;
   }
 
-  // Honest Pre-v1.0 Fallback (404 / no release / offline)
+  // Honest Pre-v1.0 Fallback (404 / no .exe / offline):
+  // Disabled .exe button — NO fake link, NO forced GitHub redirect to install.
   const top = document.createElement('div');
   top.className = 'release-console__top';
 
@@ -315,59 +451,163 @@ function renderConsole(container) {
   devMeta.className = 'release-console__meta';
   devMeta.textContent = t('releases.devMeta');
   top.appendChild(devMeta);
+  container.appendChild(top);
 
   const desc = document.createElement('p');
   desc.className = 'release-console__desc';
   desc.textContent = t('releases.devDesc');
+  container.appendChild(desc);
 
   const actions = document.createElement('div');
   actions.className = 'release-console__actions';
 
-  const followBtn = document.createElement('a');
-  followBtn.className = 'btn btn--primary';
-  followBtn.href = REPO_URL;
-  followBtn.target = '_blank';
-  followBtn.rel = 'noopener noreferrer';
-  followBtn.innerHTML = `${ICONS.github}<span></span>`;
-  followBtn.querySelector('span').textContent = t('releases.ctaFollow');
-  actions.appendChild(followBtn);
+  const disabledBtn = document.createElement('button');
+  disabledBtn.type = 'button';
+  disabledBtn.className = 'btn btn--primary btn--disabled';
+  disabledBtn.disabled = true;
+  disabledBtn.setAttribute('aria-disabled', 'true');
+  disabledBtn.innerHTML = `${ICONS.clock}<span></span>`;
+  disabledBtn.querySelector('span').textContent = t('releases.ctaSoon');
+  actions.appendChild(disabledBtn);
 
-  const secondaryGroup = document.createElement('div');
-  secondaryGroup.className = 'release-console__secondary-links';
+  const guideBtn = document.createElement('a');
+  guideBtn.className = 'btn btn--secondary';
+  guideBtn.href = '#guide-gmod';
+  guideBtn.textContent = t('releases.ctaPreviewGuide');
+  actions.appendChild(guideBtn);
 
-  const releasesLink = document.createElement('a');
-  releasesLink.className = 'btn btn--secondary';
-  releasesLink.href = `${REPO_URL}/releases`;
-  releasesLink.target = '_blank';
-  releasesLink.rel = 'noopener noreferrer';
-  releasesLink.textContent = t('releases.ctaReleases');
-  secondaryGroup.appendChild(releasesLink);
-
-  const issuesLink = document.createElement('a');
-  issuesLink.className = 'btn btn--ghost';
-  issuesLink.href = `${REPO_URL}/issues`;
-  issuesLink.target = '_blank';
-  issuesLink.rel = 'noopener noreferrer';
-  issuesLink.textContent = t('releases.ctaIssues');
-  secondaryGroup.appendChild(issuesLink);
-
-  actions.appendChild(secondaryGroup);
-
-  container.appendChild(top);
-  container.appendChild(desc);
   container.appendChild(actions);
+}
+
+function renderSmartScreenChecksums(checksumContainer) {
+  if (!checksumContainer) return;
+  checksumContainer.innerHTML = '';
+
+  const label = document.createElement('div');
+  label.className = 'smartscreen-checksum__header';
+  label.textContent = t('smartscreen.checksumTitle');
+  checksumContainer.appendChild(label);
+
+  if (latestState.checksumsText) {
+    const pre = document.createElement('pre');
+    pre.className = 'smartscreen-checksum__pre mono';
+    pre.textContent = latestState.checksumsText.trim();
+    checksumContainer.appendChild(pre);
+    return;
+  }
+
+  if (latestState.checksumsUrl) {
+    const link = document.createElement('a');
+    link.className = 'smartscreen-checksum__link mono';
+    link.href = latestState.checksumsUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = t('smartscreen.checksumDownload');
+    checksumContainer.appendChild(link);
+    return;
+  }
+
+  const note = document.createElement('p');
+  note.className = 'smartscreen-checksum__empty';
+  note.textContent = t('smartscreen.checksumPending');
+  checksumContainer.appendChild(note);
+}
+
+function renderWhatsNew(whatsNewContainer) {
+  if (!whatsNewContainer) return;
+  whatsNewContainer.innerHTML = '';
+
+  const release = latestState.status === 'ready' ? latestState.release : null;
+  const header = document.createElement('div');
+  header.className = 'whats-new__header';
+
+  const title = document.createElement('h3');
+  title.className = 'whats-new__title';
+  title.textContent = t('whatsNew.title');
+  header.appendChild(title);
+
+  if (release) {
+    const version = release.tag_name || release.name || 'v1.0';
+    const dateStr = formatReleaseDate(release.published_at);
+    const metaTag = document.createElement('span');
+    metaTag.className = 'tag tag--accent mono';
+    metaTag.textContent = dateStr ? `${version} · ${dateStr}` : version;
+    header.appendChild(metaTag);
+    whatsNewContainer.appendChild(header);
+
+    const body = document.createElement('div');
+    body.className = 'release-notes__body whats-new__body';
+    appendSafeReleaseNotes(body, release.body);
+    whatsNewContainer.appendChild(body);
+    return;
+  }
+
+  // Clean initial pre-v1.0 state
+  const pendingTag = document.createElement('span');
+  pendingTag.className = 'tag';
+  pendingTag.textContent = t('whatsNew.preReleaseBadge');
+  header.appendChild(pendingTag);
+  whatsNewContainer.appendChild(header);
+
+  const empty = document.createElement('p');
+  empty.className = 'whats-new__empty';
+  empty.textContent = t('whatsNew.preReleaseDesc');
+  whatsNewContainer.appendChild(empty);
+}
+
+function initSmartScreenAccordion(smartScreenEl) {
+  if (!smartScreenEl) return;
+  const trigger = smartScreenEl.querySelector('.smartscreen__trigger');
+  if (!trigger) return;
+
+  function setOpen(open) {
+    smartScreenEl.setAttribute('data-open', String(open));
+    trigger.setAttribute('aria-expanded', String(open));
+  }
+
+  trigger.addEventListener('click', () => {
+    const isOpen = smartScreenEl.getAttribute('data-open') === 'true';
+    setOpen(!isOpen);
+  });
+
+  function checkHash() {
+    if (window.location.hash === '#smartscreen') {
+      setOpen(true);
+    }
+  }
+
+  window.addEventListener('hashchange', checkHash);
+  checkHash();
+}
+
+async function fetchTextWithTimeout(url, timeoutMs = 4000) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    const text = await res.text();
+    return text && text.trim().length > 0 ? text.slice(0, 8192) : null;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 async function fetchLatestRelease() {
   const cached = readCache();
   if (cached) {
-    return cached.status === 'ready'
-      ? { status: 'ready', release: cached.release }
-      : { status: 'fallback', release: null };
+    return {
+      status: cached.status === 'ready' ? 'ready' : 'fallback',
+      release: cached.release || null,
+      checksumsText: cached.checksumsText || null,
+      checksumsUrl: cached.checksumsUrl || null,
+    };
   }
 
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 6000);
+  const timeout = window.setTimeout(() => controller.abort(), 5500);
 
   try {
     const response = await fetch(RELEASES_API, {
@@ -376,14 +616,16 @@ async function fetchLatestRelease() {
     });
 
     if (!response.ok) {
-      writeCache({ status: 'fallback', release: null });
-      return { status: 'fallback', release: null };
+      const fb = { status: 'fallback', release: null, checksumsText: null, checksumsUrl: null };
+      writeCache(fb);
+      return fb;
     }
 
     const data = await response.json();
     if (!data || typeof data !== 'object' || !data.tag_name) {
-      writeCache({ status: 'fallback', release: null });
-      return { status: 'fallback', release: null };
+      const fb = { status: 'fallback', release: null, checksumsText: null, checksumsUrl: null };
+      writeCache(fb);
+      return fb;
     }
 
     const compact = {
@@ -401,26 +643,57 @@ async function fetchLatestRelease() {
         : [],
     };
 
-    writeCache({ status: 'ready', release: compact });
-    return { status: 'ready', release: compact };
+    const { checksums } = pickReleaseAssets(compact.assets);
+    let checksumsText = null;
+    let checksumsUrl = checksums ? checksums.browser_download_url : null;
+
+    if (checksumsUrl) {
+      checksumsText = await fetchTextWithTimeout(checksumsUrl, 3500);
+    }
+
+    const result = { status: 'ready', release: compact, checksumsText, checksumsUrl };
+    writeCache(result);
+    return result;
   } catch {
-    return { status: 'fallback', release: null };
+    return { status: 'fallback', release: null, checksumsText: null, checksumsUrl: null };
   } finally {
     window.clearTimeout(timeout);
   }
 }
 
-export function initReleases(container) {
-  if (!container) return;
+export function initReleases({
+  consoleEl,
+  osBannerEl,
+  smartScreenEl,
+  checksumsEl,
+  whatsNewEl,
+} = {}) {
+  renderOsBanner(osBannerEl);
+  initSmartScreenAccordion(smartScreenEl);
 
-  renderConsole(container);
+  // Wire SmartScreen links defensively
+  if (smartScreenEl) {
+    const srcLink = smartScreenEl.querySelector('[data-smartscreen-source]');
+    const actionsLink = smartScreenEl.querySelector('[data-smartscreen-actions]');
+    if (srcLink) srcLink.href = REPO_URL;
+    if (actionsLink) actionsLink.href = ACTIONS_URL;
+  }
+
+  renderConsole(consoleEl);
+  renderSmartScreenChecksums(checksumsEl);
+  renderWhatsNew(whatsNewEl);
 
   fetchLatestRelease().then((result) => {
     latestState = result;
-    renderConsole(container);
+    renderConsole(consoleEl);
+    renderSmartScreenChecksums(checksumsEl);
+    renderWhatsNew(whatsNewEl);
   });
 
   window.addEventListener('voxlab:langchange', () => {
-    renderConsole(container);
+    renderOsBanner(osBannerEl);
+    renderConsole(consoleEl);
+    renderSmartScreenChecksums(checksumsEl);
+    renderWhatsNew(whatsNewEl);
   });
 }
