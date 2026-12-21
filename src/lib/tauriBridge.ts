@@ -336,7 +336,7 @@ export const IDLE_ENGINE_TELEMETRY: EngineTelemetry = {
 };
 
 export const DEFAULT_CONFIG: AppConfig = {
-  theme: 'voxlab-cyber',
+  theme: 'obsidian-gold',
   animatedTheme: true,
   potatoMode: false,
   minimizeToTray: true,

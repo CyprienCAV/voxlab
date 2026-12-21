@@ -13,6 +13,8 @@
     "feedback": "Feedback",
     "sectionStudio": "Espace Studio",
     "sectionSystem": "Système",
+    "collapseSidebar": "Réduire la barre latérale",
+    "expandSidebar": "Agrandir la barre latérale",
     "milestoneShort": {
       "m4": "J4"
     }
@@ -326,6 +328,10 @@
       "subtitle": "Personnalisez votre studio et optimisez la consommation CPU/GPU en jeu.",
       "themeLabel": "Thème du studio",
       "themes": {
+        "obsidianGold": {
+          "name": "Obsidian Gold",
+          "desc": "Noir obsidienne & or champagne"
+        },
         "voxlabCyber": {
           "name": "VOXLAB Cyber",
           "desc": "Bleu-noir & violet lavande"

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-label="VOXLAB — Voice Studio">
+  <defs>
+    <radialGradient id="bgGlow" cx="27%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#d8b88c" stop-opacity="0.16"/>
+      <stop offset="55%" stop-color="#d8b88c" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#0b0d12" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bgGlowRight" cx="84%" cy="30%" r="40%">
+      <stop offset="0%" stop-color="#f4e4cb" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0b0d12" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="studioGrid" width="44" height="44" patternUnits="userSpaceOnUse">
+      <path d="M 44 0 L 0 0 0 44" fill="none" stroke="#d8b88c" stroke-opacity="0.055" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="vMain" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#c9a87c"/>
+      <stop offset="22%" stop-color="#d8b88c"/>
+      <stop offset="48%" stop-color="#f4e4cb"/>
+      <stop offset="74%" stop-color="#d8b88c"/>
+      <stop offset="100%" stop-color="#b69365"/>
+    </linearGradient>
+    <linearGradient id="vWave" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#c6a578"/>
+      <stop offset="50%" stop-color="#ecd8b9"/>
+      <stop offset="100%" stop-color="#b89668"/>
+    </linearGradient>
+    <linearGradient id="ruleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#d8b88c" stop-opacity="0.75"/>
+      <stop offset="65%" stop-color="#f4e4cb" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#d8b88c" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="cardClip">
+      <rect width="1200" height="340" rx="22"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#cardClip)">
+    <rect width="1200" height="340" fill="#0b0d12"/>
+    <rect width="1200" height="340" fill="url(#studioGrid)"/>
+    <rect width="1200" height="340" fill="url(#bgGlow)"/>
+    <rect width="1200" height="340" fill="url(#bgGlowRight)"/>
+
+    <!-- Subtle decorative acoustic waveform along bottom edge -->
+    <path d="M 0 296 Q 150 280 300 296 T 600 296 T 900 296 T 1200 296" fill="none" stroke="#d8b88c" stroke-opacity="0.14" stroke-width="1.2"/>
+    <path d="M 0 304 Q 180 318 360 302 T 720 304 T 1080 302 L 1200 304" fill="none" stroke="#f4e4cb" stroke-opacity="0.08" stroke-width="1"/>
+
+    <!-- Official Interlaced V Monogram -->
+    <g transform="translate(132, 62) scale(1.12)">
+      <path d="M 24.9 20.2 C 27.1 20.7 34.0 21.4 38.6 23.0 C 43.1 24.6 47.6 26.5 52.1 29.7 C 56.6 32.8 61.3 36.8 65.7 41.8 C 70.0 46.8 74.2 53.1 78.2 59.8 C 82.2 66.4 85.8 74.3 89.7 81.7 C 93.5 89.1 97.2 97.8 101.2 104.3 C 105.1 110.8 109.2 116.3 113.3 120.6 C 117.5 125.0 121.5 127.9 126.0 130.5 C 130.5 133.0 135.4 135.5 140.3 136.0 C 145.2 136.5 150.7 135.8 155.5 133.5 C 160.3 131.2 165.1 126.6 169.1 122.3 C 173.2 117.9 176.8 112.7 179.7 107.5 C 182.6 102.3 184.9 96.6 186.7 91.1 C 188.5 85.6 189.5 79.9 190.6 74.6 C 191.6 69.4 192.3 63.9 192.8 59.5 C 193.4 55.2 193.6 50.3 193.7 48.5 C 193.5 50.3 193.1 55.2 192.4 59.5 C 191.6 63.8 190.7 69.2 189.4 74.4 C 188.2 79.5 186.9 85.2 184.9 90.5 C 182.9 95.8 180.5 101.2 177.5 106.1 C 174.5 111.1 170.8 116.1 166.9 120.1 C 162.9 124.2 158.4 128.4 154.1 130.5 C 149.7 132.5 145.1 133.1 140.7 132.6 C 136.3 132.1 131.8 129.9 127.6 127.5 C 123.5 125.2 119.6 122.5 115.7 118.4 C 111.7 114.2 107.7 109.0 103.8 102.7 C 99.9 96.3 96.2 87.7 92.3 80.3 C 88.5 72.9 84.8 65.0 80.8 58.2 C 76.7 51.5 72.4 45.0 67.9 39.8 C 63.5 34.6 58.6 30.4 53.9 27.1 C 49.1 23.9 44.2 21.7 39.4 20.2 C 34.7 18.8 27.5 18.7 25.1 18.4 Z" fill="url(#vWave)"/>
+      <path d="M 214.9 18.4 C 212.5 18.7 205.3 18.8 200.6 20.2 C 195.8 21.7 190.9 23.9 186.1 27.1 C 181.4 30.4 176.5 34.6 172.1 39.8 C 167.6 45.0 163.3 51.5 159.2 58.2 C 155.2 65.0 151.5 72.9 147.7 80.3 C 143.8 87.7 140.1 96.3 136.2 102.7 C 132.3 109.0 128.3 114.2 124.3 118.4 C 120.4 122.5 116.5 125.2 112.4 127.5 C 108.2 129.9 103.7 132.1 99.3 132.6 C 94.9 133.1 90.3 132.5 85.9 130.5 C 81.6 128.4 77.1 124.2 73.1 120.1 C 69.2 116.1 65.5 111.1 62.5 106.1 C 59.5 101.2 57.1 95.8 55.1 90.5 C 53.1 85.2 51.8 79.5 50.6 74.4 C 49.3 69.2 48.4 63.8 47.6 59.5 C 46.9 55.2 46.5 50.3 46.3 48.5 C 46.4 50.3 46.6 55.2 47.2 59.5 C 47.7 63.9 48.4 69.4 49.4 74.6 C 50.5 79.9 51.5 85.6 53.3 91.1 C 55.1 96.6 57.4 102.3 60.3 107.5 C 63.2 112.7 66.8 117.9 70.9 122.3 C 74.9 126.6 79.7 131.2 84.5 133.5 C 89.3 135.8 94.8 136.5 99.7 136.0 C 104.6 135.5 109.5 133.0 114.0 130.5 C 118.5 127.9 122.5 125.0 126.7 120.6 C 130.8 116.3 134.9 110.8 138.8 104.3 C 142.8 97.8 146.5 89.1 150.3 81.7 C 154.2 74.3 157.8 66.4 161.8 59.8 C 165.8 53.1 170.0 46.8 174.3 41.8 C 178.7 36.8 183.4 32.8 187.9 29.7 C 192.4 26.5 196.9 24.6 201.4 23.0 C 206.0 21.4 212.9 20.7 215.1 20.2 Z" fill="url(#vWave)"/>
+      <path d="M 20.0 20.6 C 22.4 21.2 30.2 22.0 34.5 24.5 C 38.8 27.0 42.2 31.2 45.5 35.5 C 48.8 39.8 51.5 45.0 54.2 50.5 C 56.9 56.0 59.3 62.0 61.8 68.5 C 64.3 75.0 66.6 82.4 69.0 89.5 C 71.4 96.6 73.8 104.0 76.2 111.0 C 78.6 118.0 80.7 125.2 83.2 131.5 C 85.7 137.8 88.3 143.3 91.2 148.5 C 94.1 153.7 97.4 159.0 100.6 162.8 C 103.8 166.7 107.0 169.7 110.2 171.6 C 113.4 173.5 116.7 174.4 120.0 174.4 C 123.3 174.4 126.6 173.5 129.8 171.6 C 133.0 169.7 136.2 166.7 139.4 162.8 C 142.6 159.0 145.9 153.7 148.8 148.5 C 151.7 143.3 154.3 137.8 156.8 131.5 C 159.3 125.2 161.4 118.0 163.8 111.0 C 166.2 104.0 168.6 96.6 171.0 89.5 C 173.4 82.4 175.7 75.0 178.2 68.5 C 180.7 62.0 183.1 56.0 185.8 50.5 C 188.5 45.0 191.2 39.8 194.5 35.5 C 197.8 31.2 201.2 27.0 205.5 24.5 C 209.8 22.0 217.6 21.2 220.0 20.6 C 221.6 20.6 221.6 18.2 220.0 18.2 C 217.3 18.5 208.8 18.4 204.0 20.2 C 199.2 22.0 195.2 25.2 191.5 29.0 C 187.8 32.8 184.6 37.5 181.5 42.8 C 178.4 48.1 175.6 54.3 172.8 60.8 C 170.0 67.3 167.4 74.7 164.8 82.0 C 162.2 89.3 159.6 97.1 157.0 104.5 C 154.4 111.9 152.0 119.7 149.5 126.5 C 147.0 133.3 144.7 139.9 142.2 145.5 C 139.7 151.1 136.9 156.4 134.4 160.2 C 131.9 164.0 129.6 166.6 127.2 168.4 C 124.8 170.2 122.4 170.8 120.0 170.8 C 117.6 170.8 115.2 170.2 112.8 168.4 C 110.4 166.6 108.1 164.0 105.6 160.2 C 103.1 156.4 100.3 151.1 97.8 145.5 C 95.3 139.9 93.0 133.3 90.5 126.5 C 88.0 119.7 85.5 111.9 83.0 104.5 C 80.5 97.1 77.8 89.3 75.2 82.0 C 72.6 74.7 70.0 67.3 67.2 60.8 C 64.4 54.3 61.6 48.1 58.5 42.8 C 55.4 37.5 52.2 32.8 48.5 29.0 C 44.8 25.2 40.8 22.0 36.0 20.2 C 31.2 18.4 22.7 18.5 20.0 18.2 C 18.4 18.2 18.4 20.6 20.0 20.6 Z" fill="url(#vMain)"/>
+    </g>
+
+    <!-- Brand Wordmark & Technical Subtitle -->
+    <g transform="translate(462, 0)">
+      <text x="0" y="156" fill="#f2ede7" font-family="'Segoe UI Variable Display', 'Segoe UI Light', 'Inter', system-ui, -apple-system, sans-serif" font-size="82" font-weight="300" letter-spacing="18">VOXLAB</text>
+      <text x="4" y="196" fill="#a2998e" font-family="'Segoe UI Variable Text', 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif" font-size="22" font-weight="400" letter-spacing="10">VOICE STUDIO</text>
+      <rect x="4" y="218" width="540" height="1.5" fill="url(#ruleGrad)"/>
+      <text x="4" y="250" fill="#c9c0b5" font-family="'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif" font-size="16" font-weight="400" letter-spacing="0.4">Studio Audio RP &amp; Modificateur de Voix Temps Réel Open-Source · Windows 10/11</text>
+      <g transform="translate(4, 272)">
+        <rect x="0" y="0" width="94" height="24" rx="12" fill="#171b24" stroke="#d8b88c" stroke-opacity="0.32"/>
+        <text x="47" y="16" text-anchor="middle" fill="#f4e4cb" font-family="'Segoe UI', 'Inter', system-ui, sans-serif" font-size="11.5" font-weight="600">Tauri v2</text>
+        <rect x="104" y="0" width="154" height="24" rx="12" fill="#171b24" stroke="#d8b88c" stroke-opacity="0.32"/>
+        <text x="181" y="16" text-anchor="middle" fill="#f4e4cb" font-family="'Segoe UI', 'Inter', system-ui, sans-serif" font-size="11.5" font-weight="600">Lock-Free Rust DSP</text>
+        <rect x="268" y="0" width="114" height="24" rx="12" fill="#171b24" stroke="#d8b88c" stroke-opacity="0.32"/>
+        <text x="325" y="16" text-anchor="middle" fill="#f4e4cb" font-family="'Segoe UI', 'Inter', system-ui, sans-serif" font-size="11.5" font-weight="600">48 kHz WASAPI</text>
+        <rect x="392" y="0" width="122" height="24" rx="12" fill="#171b24" stroke="#d8b88c" stroke-opacity="0.32"/>
+        <text x="453" y="16" text-anchor="middle" fill="#f4e4cb" font-family="'Segoe UI', 'Inter', system-ui, sans-serif" font-size="11.5" font-weight="600">0 % JS Audio</text>
+      </g>
+    </g>
+  </g>
+
+  <rect x="1" y="1" width="1198" height="338" rx="21" fill="none" stroke="#d8b88c" stroke-opacity="0.24" stroke-width="2"/>
+</svg>

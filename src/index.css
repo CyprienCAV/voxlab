@@ -151,3 +151,35 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* GPU-composited subtle sheen sweep for VoxLabLogo when Animated Theme is active */
+@keyframes voxlab-logo-shimmer {
+  0%,
+  18% {
+    transform: translateX(-280px) skewX(-22deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.72;
+  }
+  52% {
+    transform: translateX(300px) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(300px) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.voxlab-logo-shimmer-band {
+  animation: voxlab-logo-shimmer 7s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voxlab-logo-shimmer-band {
+    animation: none;
+    display: none;
+  }
+}

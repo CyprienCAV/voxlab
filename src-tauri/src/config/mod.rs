@@ -12,6 +12,7 @@ use std::sync::RwLock;
 use tauri::State;
 
 pub const VALID_THEMES: &[&str] = &[
+    "obsidian-gold",
     "voxlab-cyber",
     "obsidian-amber",
     "midnight-neon",
@@ -50,7 +51,7 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            theme: "voxlab-cyber".to_string(),
+            theme: "obsidian-gold".to_string(),
             animated_theme: true,
             potato_mode: false,
             minimize_to_tray: true,
@@ -75,7 +76,7 @@ impl Default for AppConfig {
 impl AppConfig {
     pub fn sanitize(mut self) -> Self {
         if !VALID_THEMES.contains(&self.theme.as_str()) {
-            self.theme = "voxlab-cyber".to_string();
+            self.theme = "obsidian-gold".to_string();
         }
         if !VALID_LANGUAGES.contains(&self.language.as_str()) {
             self.language = "fr".to_string();

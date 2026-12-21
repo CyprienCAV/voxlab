@@ -22,6 +22,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { VoxLabLogo } from '../components/brand/VoxLabLogo';
 import { VuMeter } from '../components/VuMeter';
 import { THEMES, type ThemeId } from '../themes/themes';
 import { useAppStore } from '../stores/useAppStore';
@@ -500,12 +501,12 @@ export function SettingsPage() {
           </p>
         </div>
 
-        {/* 4 Themes Grid */}
+        {/* 5 Themes Grid */}
         <div>
           <p className="mb-2.5 text-xs font-semibold text-[var(--text-secondary)]">
             {t('settings.appearance.themeLabel')}
           </p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             {THEMES.map((theme) => {
               const selected = config.theme === theme.id;
               return (
@@ -520,22 +521,32 @@ export function SettingsPage() {
                       : 'border-[var(--border-subtle)] bg-[var(--bg-app)]/70 hover:border-[var(--border-strong)]'
                   }`}
                 >
-                  {/* Mini Studio Preview Swatch */}
+                  {/* Mini Studio Preview Swatch with Theme-Adaptive VOXLAB Monogram */}
                   <div
-                    className="relative flex h-14 w-full items-end gap-1.5 overflow-hidden rounded-lg border border-white/10 p-2"
+                    className="relative flex h-16 w-full items-center gap-2 overflow-hidden rounded-lg border border-white/10 p-2"
                     style={{ backgroundColor: theme.swatches.bg }}
                   >
                     <div
-                      className="h-full w-7 rounded-sm border border-white/5"
+                      className="flex h-full w-9 shrink-0 items-center justify-center rounded-md border border-white/5"
                       style={{ backgroundColor: theme.swatches.panel }}
-                    />
-                    <div className="flex flex-1 flex-col gap-1.5">
+                    >
+                      <VoxLabLogo
+                        variant="mark"
+                        size={24}
+                        animated={false}
+                        colors={{
+                          primary: theme.swatches.accent,
+                          secondary: theme.swatches.secondary,
+                        }}
+                      />
+                    </div>
+                    <div className="flex flex-1 flex-col justify-end gap-1.5 self-end pb-0.5">
                       <div
-                        className="h-2.5 w-3/4 rounded-full"
+                        className="h-2 w-4/5 rounded-full"
                         style={{ backgroundColor: theme.swatches.accent }}
                       />
                       <div
-                        className="h-2 w-1/2 rounded-full opacity-80"
+                        className="h-1.5 w-3/5 rounded-full opacity-80"
                         style={{ backgroundColor: theme.swatches.secondary }}
                       />
                     </div>
