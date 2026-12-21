@@ -1,0 +1,55 @@
+name: Rapport de bug / Bug Report
+description: Signaler un dysfonctionnement ou un crash dans VOXLAB
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de prendre le temps de signaler ce problème !
+        Astuce : vous pouvez copier un diagnostic anonymisé directement depuis la page **Feedback** de VOXLAB.
+
+  - type: input
+    id: version
+    attributes:
+      label: Version de VOXLAB
+      placeholder: "ex: 0.1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Système d'exploitation
+      options:
+        - Windows 11 (64-bit)
+        - Windows 10 (64-bit)
+        - Autre (préciser dans la description)
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description du bug
+      description: Décrivez clairement ce qui s'est produit et ce que vous attendiez.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1. Ouvrir la page Paramètres
+        2. Sélectionner le micro '...'
+        3. Cliquer sur '...'
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: Diagnostic système VOXLAB (optionnel)
+      description: Collez ici le bloc généré par le bouton "Copier le diagnostic système" (aucune donnée personnelle).
+      render: markdown

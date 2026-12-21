@@ -1,0 +1,264 @@
+{
+  "app": {
+    "name": "VOXLAB",
+    "tagline": "RP Audio Studio",
+    "milestoneBadge": "Milestone 1",
+    "webPreviewBanner": "Web Preview (Windows engine inactive) — Run with Tauri on Windows for native WASAPI audio."
+  },
+  "nav": {
+    "voices": "Voices",
+    "studio": "Studio",
+    "catalog": "Catalog",
+    "settings": "Settings",
+    "feedback": "Feedback",
+    "sectionStudio": "Studio Workspace",
+    "sectionSystem": "System",
+    "milestoneShort": {
+      "m23": "M2/3",
+      "m34": "M3/4",
+      "m4": "M4"
+    }
+  },
+  "statusBar": {
+    "vbcableReady": "VB-CABLE: VoxLab Microphone",
+    "vbcableDefault": "VB-CABLE: Default names",
+    "vbcablePartial": "VB-CABLE: Partial",
+    "vbcableMissing": "VB-CABLE: Not installed",
+    "vbcableUnsupported": "WASAPI: Windows required",
+    "portableOn": "Portable Mode",
+    "portableOff": "Standard Mode",
+    "animActive": "Animated",
+    "animPaused": "Animated (Paused)",
+    "animPotato": "Potato Mode (10 Hz)",
+    "animStatic": "Static",
+    "engineNative": "Native Rust",
+    "engineWeb": "Web Preview"
+  },
+  "voices": {
+    "title": "Voice Library",
+    "subtitle": "Your installed voice presets, favorites, and quick RP triggers will live here.",
+    "badge": "Scheduled for Milestones 3 & 4",
+    "ctaSettings": "Configure Mic & VB-CABLE",
+    "searchPlaceholder": "Search a voice, tag, or RP character...",
+    "tabs": {
+      "all": "All Voices",
+      "favorites": "Favorites",
+      "recent": "Recent"
+    },
+    "emptyTitle": "Milestone 1 foundation ready",
+    "emptyDesc": "The native real-time audio engine and modular DSP rack arrive in Milestones 2 and 3. Meanwhile, verify your microphone and VB-CABLE setup in Settings.",
+    "cards": {
+      "presets": {
+        "title": "Presets & Favorites",
+        "desc": "Organize voices by RP universe, pin favorites, and switch characters with smooth or glitch transitions."
+      },
+      "voxpack": {
+        "title": ".voxpack Import & VoxCode",
+        "desc": "Share and import lightweight voice packs with friends in one click."
+      },
+      "hotkeys": {
+        "title": "Global Hotkeys (Milestone 5)",
+        "desc": "Toggle, Push-to-Voice, OOC Bypass, and 1 kHz censor beep with private headphone cue."
+      }
+    }
+  },
+  "studio": {
+    "title": "Voice Lab & DSP Studio",
+    "subtitle": "Real-time voice crafting workspace, Pitch/Formant sculpting, and modular DSP rack.",
+    "badge": "Scheduled for Milestones 2 & 3",
+    "ctaSettings": "Test Microphone Input",
+    "pipelineTitle": "Upcoming 48 kHz Lock-Free Pipeline (Milestone 2)",
+    "pipelineSteps": {
+      "input": "WASAPI Mic",
+      "cleanup": "HPF / RNNoise / Gate / Limiter",
+      "stretch": "Signalsmith Stretch (Pitch & Formants)",
+      "output": "VoxLab Engine Input + Headphone Monitor"
+    },
+    "cards": {
+      "loop": {
+        "title": "Voice Lab — 4s Loop",
+        "desc": "Record a 4-second phrase and fine-tune effects in real time without distracting self-echo."
+      },
+      "rack": {
+        "title": "Modular Rust DSP Rack",
+        "desc": "Harmonizer, Vocoder, Ring Mod, Bitcrusher, IR Convolver, EQ/Radio/Transponder, Reverb, Echo, and Pitch Quantizer."
+      },
+      "macros": {
+        "title": "Simple / Expert Macros",
+        "desc": "Shape timbre, pitch, and resonance in Simple mode or unlock deep per-module DSP controls."
+      },
+      "health": {
+        "title": "Audio Health & True Latency",
+        "desc": "Real end-to-end latency (ms), per-microphone calibration profiles, and xrun diagnostics in Milestone 2."
+      }
+    }
+  },
+  "catalog": {
+    "title": "VOXLAB Catalog",
+    "subtitle": "Browse and install verified community voice packs on demand from GitHub.",
+    "badge": "Scheduled for Milestone 4",
+    "ctaFeedback": "Request a Voice",
+    "repoLabel": "Planned source: voxlab-catalog (GitHub)",
+    "cards": {
+      "ondemand": {
+        "title": "On-Demand Downloads",
+        "desc": "Keep VOXLAB featherlight by downloading only the .voxpack bundles you actually use."
+      },
+      "security": {
+        "title": "SHA-256 Verification",
+        "desc": "Every downloaded pack is cryptographically verified before installation."
+      },
+      "preview": {
+        "title": "Audio Preview & Storage Manager",
+        "desc": "Audition samples before installing and reclaim local storage in a single click."
+      }
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "WASAPI audio devices, VB-CABLE assistant, appearance, and performance controls.",
+    "savedToast": "Settings saved",
+    "audio": {
+      "title": "WASAPI Audio & Routing",
+      "subtitle": "Select your Windows endpoints. Zero audio processing runs in JavaScript.",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing...",
+      "inputLabel": "Input Microphone",
+      "monitorLabel": "Headphone Output (Monitoring)",
+      "virtualOutputLabel": "Virtual Output (VB-CABLE)",
+      "selectPlaceholder": "Select a device...",
+      "autoDefault": "System Default Device",
+      "noDevices": "No active WASAPI devices detected",
+      "defaultTag": "Default",
+      "vbcableTag": "VB-CABLE",
+      "autoDetectedHint": "Automatically detected via the VB-Audio Virtual Cable adapter.",
+      "noVirtualHint": "Install VB-CABLE below to route your processed voice into Discord, OBS, or games."
+    },
+    "vuMeter": {
+      "title": "Microphone Input Test (Rust RMS / Peak)",
+      "rateNormal": "30 Hz (Normal)",
+      "ratePotato": "10 Hz (Potato Mode)",
+      "start": "Start Test",
+      "stop": "Stop",
+      "rms": "RMS",
+      "peak": "Peak",
+      "clip": "CLIP",
+      "active": "Live capture",
+      "inactive": "Paused",
+      "nonWindowsHint": "Real-time WASAPI capture runs natively on Windows 10/11.",
+      "webPreviewHint": "Web Preview mode: inactive meter preview without the native Rust engine."
+    },
+    "vbcable": {
+      "title": "VB-CABLE Assistant",
+      "subtitle": "Virtual audio cable exposing VOXLAB as a clean microphone inside games, Discord, and OBS.",
+      "statusReady": "Installed & renamed (VoxLab)",
+      "statusInstalled": "Installed (default names)",
+      "statusPartial": "Partially active",
+      "statusMissing": "Not installed",
+      "statusUnsupported": "Windows 10/11 required",
+      "captureEndpoint": "Virtual Mic (Capture)",
+      "renderEndpoint": "Engine Input (Playback)",
+      "targetHintCapture": "Target: VoxLab Microphone",
+      "targetHintRender": "Target: VoxLab Engine Input",
+      "notDetected": "Not detected",
+      "installWinget": "Install via winget",
+      "installWebsite": "Download from vb-audio.com",
+      "renameToVoxlab": "Rename to VoxLab Microphone",
+      "restoreNames": "Restore default names",
+      "working": "Working...",
+      "uacHint": "Renaming updates Windows WASAPI endpoint properties and will prompt for Administrator (UAC) approval.",
+      "renameSuccess": "VB-CABLE endpoints renamed to \"VoxLab Microphone\" and \"VoxLab Engine Input\".",
+      "restoreSuccess": "Default names restored (\"CABLE Output\" and \"CABLE Input\").",
+      "uacCancelled": "Administrator elevation (UAC) was cancelled. No changes were applied."
+    },
+    "appearance": {
+      "title": "Appearance & Performance",
+      "subtitle": "Customize your studio theme and keep CPU/GPU overhead near zero while gaming.",
+      "themeLabel": "Studio Theme",
+      "themes": {
+        "voxlabCyber": {
+          "name": "VOXLAB Cyber",
+          "desc": "Midnight slate & violet lavender"
+        },
+        "obsidianAmber": {
+          "name": "Obsidian Amber",
+          "desc": "Deep obsidian & copper amber"
+        },
+        "midnightNeon": {
+          "name": "Midnight Neon",
+          "desc": "Deep indigo & cyan/magenta"
+        },
+        "minimalDark": {
+          "name": "Minimal Dark",
+          "desc": "Neutral charcoal & crisp zinc"
+        }
+      },
+      "animatedTheme": {
+        "title": "Animated Theme (Auto-Pause)",
+        "desc": "Subtle luminous grid and ambient halos. Automatically pauses whenever the window loses focus or is hidden.",
+        "stateActive": "Animation active",
+        "statePaused": "Paused (window inactive)",
+        "statePotato": "Disabled by Potato Mode",
+        "stateOff": "Disabled"
+      },
+      "potatoMode": {
+        "title": "Potato Mode (Zero-Load)",
+        "desc": "Immediately disables all animations/transitions and lowers the VU meter from 30 Hz to 10 Hz for minimal gaming overhead."
+      },
+      "minimizeToTray": {
+        "title": "Minimize to System Tray on close",
+        "desc": "Clicking the close button hides VOXLAB into the notification tray instead of quitting."
+      }
+    },
+    "general": {
+      "title": "General & Storage",
+      "subtitle": "Interface language and configuration storage mode.",
+      "languageLabel": "Interface Language",
+      "portableTitle": "Portable Mode",
+      "portableActive": "Active (portable.flag detected)",
+      "portableInactive": "Inactive (system storage)",
+      "portableHint": "Place an empty \"portable.flag\" file next to voxlab.exe to store config in ./data/config.json.",
+      "configPathLabel": "Active Configuration File",
+      "copyPath": "Copy path",
+      "copied": "Copied!"
+    }
+  },
+  "feedback": {
+    "title": "GitHub Feedback & Support",
+    "subtitle": "Report a bug, propose an improvement, or request a new voice preset for VOXLAB.",
+    "typeLabel": "Feedback Type",
+    "types": {
+      "bug": {
+        "label": "Bug Report",
+        "desc": "Malfunction, WASAPI error, or UI issue"
+      },
+      "enhancement": {
+        "label": "Feature Request",
+        "desc": "New capability, UX polish, or performance idea"
+      },
+      "voice-request": {
+        "label": "Voice Request",
+        "desc": "RP voice preset or audio effect for the catalog"
+      }
+    },
+    "titleLabel": "Short Title",
+    "titlePlaceholders": {
+      "bug": "e.g. USB microphone missing after system sleep",
+      "enhancement": "e.g. Add shortcut to mute headphone monitor",
+      "voice-request": "e.g. Tactical military radio with subtle static"
+    },
+    "descLabel": "Detailed Description",
+    "descPlaceholders": {
+      "bug": "Describe the steps to reproduce and what you observed...",
+      "enhancement": "Explain your use case and how you envision this feature...",
+      "voice-request": "Describe the desired vocal tone, effects, and RP setting..."
+    },
+    "includeDiagnostic": "Include system diagnostic in the GitHub issue (no personal data)",
+    "diagnosticTitle": "Anonymized System Diagnostic",
+    "diagnosticPrivacyNote": "Includes only VOXLAB version, OS, portable mode, VB-CABLE status, and detected audio device names — zero usernames or local file paths.",
+    "copyDiagnostic": "Copy System Diagnostic",
+    "copiedDiagnostic": "Diagnostic copied!",
+    "openGithub": "Open on GitHub Issues",
+    "missingTitleError": "Please enter a title before opening the GitHub issue."
+  }
+}

@@ -1,0 +1,26 @@
+name: Suggestion d'amélioration / Feature Request
+description: Proposer une nouvelle fonctionnalité ou une amélioration de l'expérience VOXLAB
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Quel problème ou besoin souhaitez-vous résoudre ?
+      description: Décrivez votre cas d'usage (RP, streaming, perf, ergonomie...).
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Solution proposée
+      description: Comment imaginez-vous cette fonctionnalité dans VOXLAB ?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives ou références (optionnel)
+      description: Existe-t-il une approche similaire dans d'autres logiciels audio ?

@@ -1,0 +1,147 @@
+# Architecture — VOXLAB (`com.voxlab.studio`)
+
+## 1. Vision & Principes directeurs
+
+**VOXLAB** est une application desktop open-source pour **Windows 10/11** dédiée à la modification de voix en temps réel et au studio audio RP, conçue comme une alternative ultra-légère, modulaire et respectueuse des ressources à Voicemod.
+
+### Règles architecturales non négociables
+
+1. **Légèreté absolue (0 DSP en JavaScript)**
+   - Interface légère rendue par **WebView2** via **Tauri v2**.
+   - **Aucun traitement audio/DSP en JavaScript ni via WebAudio API**. Tout le flux audio, l'analyse RMS/Peak et (à partir du Jalon 2) le graphe DSP temps réel s'exécutent nativement en **Rust**.
+2. **Séparation OS propre**
+   - Cible de production : **Windows 10/11** (WASAPI, MMDevice, `IPropertyStore`, `winget`, élévation UAC).
+   - Tout le code dépendant de Windows est isolé sous `#[cfg(target_os = "windows")]`, accompagné d'un module fallback propre sous `#[cfg(not(target_os = "windows"))]`. Cela garantit que `cargo check` compile sans erreur sur Linux comme sur Windows.
+3. **Zéro fonctionnalité simulée dans l'app native**
+   - En contexte Tauri natif (`__TAURI_INTERNALS__` présent), chaque contrôle déclenche une véritable commande IPC Rust.
+   - Lors d'un lancement frontend hors Tauri (`npm run dev` dans un navigateur), l'adaptateur [`src/lib/tauriBridge.ts`](src/lib/tauriBridge.ts) bascule en mode **Aperçu Web** avec bandeau explicite afin de tester l'UI sans erreur.
+4. **Mode Patate (Zero-Load) & Auto-Pause**
+   - Les animations d'arrière-plan s'interrompent automatiquement sur `document.visibilitychange` (`hidden`) et `window.blur` (0 % GPU en arrière-plan).
+   - Le **Mode Patate** désactive instantanément toute animation et abaisse la fréquence du vu-mètre à **10 Hz** (contre **30 Hz** en mode normal).
+
+---
+
+## 2. Stack Technique
+
+### Frontend (`src/`)
+- **Framework UI** : React 19 + TypeScript (mode strict)
+- **Bundler** : Vite
+- **Styling** : Tailwind CSS v4 (`@tailwindcss/vite`) + CSS custom properties pour 4 thèmes commutables à chaud
+- **Icônes** : `lucide-react`
+- **État global** : Zustand (`src/stores/useAppStore.ts`)
+- **Internationalisation** : `i18next` + `react-i18next` (`fr.json`, `en.json`, bascule instantanée sans rechargement)
+- **Visualisation audio** : `<canvas>` 2D piloté uniquement par les événements Rust `audio-level`
+
+### Backend (`src-tauri/`)
+- **Runtime Desktop** : Tauri v2 (`identifier: com.voxlab.studio`, System Tray natif, `tauri-plugin-opener`)
+- **Audio & OS Windows (Jalon 1)** :
+  - `windows` crate (COM, `IMMDeviceEnumerator`, `IMMDevice`, `IPropertyStore`, `PKEY_Device_FriendlyName`, `PKEY_Device_DeviceDesc`, `PKEY_DeviceInterface_FriendlyName`, `ShellExecuteExW` UAC)
+  - `cpal` (WASAPI input capture pour le monitoring RMS/Peak dBFS lock-free côté Rust)
+  - `directories` + détection `portable.flag` (`./data/config.json` vs `%APPDATA%\VoxLab\config.json`)
+- **Pipeline DSP temps réel (Jalons 2+)** :
+  - `rtrb` (ring buffers SPSC lock-free entre threads audio)
+  - `nnnoiseless` (suppression de bruit RNNoise en Rust)
+  - `signalsmith-stretch` (pitch shifting & formants haute fidélité faible latence)
+
+---
+
+## 3. Architecture des modules (Jalon 1)
+
+```text
+voxlab/
+├── .github/
+│   ├── ISSUE_TEMPLATE/         # bug_report.yml, feature_request.yml, voice_request.yml
+│   └── workflows/
+│       └── ci-windows.yml      # Build frontend + cargo check sur windows-latest
+├── src/                        # Frontend React 19 + TS + Tailwind v4
+│   ├── components/             # AnimatedBackground, Sidebar, StatusBar, VuMeter, WebPreviewBanner
+│   ├── i18n/                   # Configuration i18next, fr.json, en.json
+│   ├── lib/
+│   │   └── tauriBridge.ts      # Pont IPC strict Tauri v2 + fallback Aperçu Web
+│   ├── pages/                  # VoicesPage, StudioPage, CatalogPage, SettingsPage, FeedbackPage
+│   ├── stores/                 # useAppStore.ts (Zustand)
+│   └── themes/                 # themes.css & themes.ts (4 thèmes CSS variables)
+└── src-tauri/                  # Backend natif Rust / Tauri v2
+    ├── capabilities/           # Permissions Tauri v2 (default.json)
+    ├── icons/                  # Icônes application & System Tray
+    └── src/
+        ├── main.rs             # Point d'entrée + mode utilitaire élevé UAC (--elevated-rename-vbcable)
+        ├── lib.rs              # Initialisation Tauri, System Tray, fermeture vers Tray, commandes IPC
+        ├── config/mod.rs       # Détection portable.flag, persistance config.json, get_app_info
+        └── audio/
+            ├── devices.rs      # Énumération WASAPI (GUID + adaptateur + détection VB-CABLE)
+            ├── vbcable.rs      # Statut VB-CABLE, install winget/web, renommage IPropertyStore + UAC
+            └── monitor.rs      # Monitoring micro cpal WASAPI lock-free -> événement `audio-level`
+```
+
+### Flux de données (Jalon 1)
+
+```text
+[Micro WASAPI]
+      │ (cpal callback temps réel, lock-free atomics)
+      ▼
+[monitor.rs — Worker thread Rust]
+      │ calcul RMS & Peak (dBFS), throttlé 30 Hz / 10 Hz
+      │ Tauri Event `audio-level`
+      ▼
+[tauriBridge.ts] ──► [VuMeter.tsx (<canvas>)]
+```
+
+### Stratégie de détection et renommage VB-CABLE
+
+- **Détection fiable après renommage** : la détection ne repose pas sur le nom affiché (`CABLE Output`), mais sur la propriété d'interface matériel `PKEY_DeviceInterface_FriendlyName` contenant `"VB-Audio Virtual Cable"`.
+- **Renommage propre** :
+  - `CABLE Output` (Capture / Enregistrement) → **`VoxLab Microphone`**
+  - `CABLE Input` (Render / Lecture) → **`VoxLab Engine Input`**
+  - Tentative directe via `IMMDevice::OpenPropertyStore(STGM_READWRITE)` et `PKEY_Device_DeviceDesc` ; en cas d'accès refusé (utilisateur standard), relance ciblée avec élévation UAC (`ShellExecuteExW` avec verbe `runas`) et gestion explicite d'un refus UAC (`ERROR_CANCELLED`).
+
+---
+
+## 4. Feuille de route complète
+
+### Jalon 1 (Actuel) — Socle Studio & Audio Windows
+- Socle Tauri v2 (`com.voxlab.studio`, v0.1.0), fenêtre sombre native, build CI `windows-latest`.
+- Configuration JSON persistante + détection automatique du mode portable (`portable.flag`).
+- System Tray natif (*Afficher VOXLAB* / *Quitter*) et réduction optionnelle dans le Tray à la fermeture.
+- Énumération réelle des périphériques WASAPI (GUID Endpoint + adaptateur) et détection fiable de VB-CABLE même après renommage.
+- Assistant VB-CABLE : statut temps réel, installation guidée (`winget` / site officiel), renommage `VoxLab Microphone` / `VoxLab Engine Input` et restauration des noms d'origine.
+- Vu-mètre RMS & Peak en dBFS temps réel côté Rust (`cpal` WASAPI -> `audio-level`, 30 Hz normal / 10 Hz Mode Patate).
+- 4 thèmes CSS variables (`VOXLAB Cyber`, `Obsidian Amber`, `Midnight Neon`, `Minimal Dark`), option **Thème animé** avec auto-pause sur perte de focus/visibilité, **Mode Patate (Zero-Load)**.
+- Multilingue complet **FR / EN** et page **Feedback GitHub** avec diagnostic système anonymisé.
+
+### Jalon 2 — Pipeline Audio Lock-Free 48 kHz
+- Pipeline temps réel complet sans allocation sur le thread audio (`rtrb`) :
+  `Micro -> HPF / RNNoise (nnnoiseless) / Noise Gate / Limiter -> Signalsmith Stretch (Pitch & Formants) -> VB-CABLE + Monitor casque`.
+- Mesure et affichage de la latence réelle aller-retour (en ms).
+- Profils de calibration par microphone.
+- Vue **Santé Audio** (xruns, drift horloge, charge DSP, taux d'échantillonnage).
+
+### Jalon 3 — Rack DSP Modulaire & Voice Lab
+- Rack DSP modulaire chaînable : Harmonizer, Vocoder, Ring Mod, Bitcrusher, Convolver IR, EQ / Radio / Escargophone, Reverb, Echo, Pitch Quantizer, transitions fluides ou glitch.
+- **Voice Lab** avec boucle d'enregistrement locale 4 s pour ajuster sa voix sans retour gênant.
+- Macro-curseurs avec bascule **Simple / Expert**.
+- Enregistreur audio intégré (`.wav` / `.ogg`).
+- Export de packs `.voxpack` et partage rapide via `VoxCode`.
+
+### Jalon 4 — Catalogue GitHub à la demande
+- Intégration du dépôt `voxlab-catalog` avec téléchargement à la demande.
+- Pré-écoute audio avant installation.
+- Vérification d'intégrité **SHA-256** des packs téléchargés.
+- Gestionnaire de stockage local, favoris et voix récentes.
+
+### Jalon 5 — Hotkeys, Performance Tray & Distribution
+- Raccourcis globaux (Toggle voix, Push-to-Voice, HRP Bypass, Bip censure 1 kHz) avec bip privé dans le casque.
+- Mode Tray **0 % GPU** (suspension complète de la WebView lorsque réduite).
+- Auto-updater sécurisé et builds de distribution Windows (installateur + archive Portable).
+
+### V1.5 — Outils RP & In-Game
+- Overlay In-Game sans injection DLL (Mini-HUD + Roue radiale de sélection rapide).
+- Scènes / Cast RP pour regrouper personnages et presets.
+- **Auto-Profile** par processus actif (`gmod.exe`, `obs64.exe`, etc.).
+- Soundboard & Ambiances avec trigger vocal et auto-ducking.
+- Alerte anti-oubli HRP.
+- Synthèse vocale (TTS) routée à travers le moteur d'effets.
+
+### V2.0 — Extensions avancées
+- Module **Voix IA optionnel** (`ONNX Runtime + DirectML`, accélération GPU locale).
+- **API WebSocket locale** pour intégrations externes (Stream Deck, scripts RP, bots).
