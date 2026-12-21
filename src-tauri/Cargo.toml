@@ -23,6 +23,12 @@ directories = "5"
 rtrb = "0.3"
 nnnoiseless = "0.5"
 crossbeam-channel = "0.5"
+realfft = "3.5"
+rustfft = "6.4"
+hound = "3.5"
+flate2 = "1"
+base64 = "0.22"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 cpal = "0.15"

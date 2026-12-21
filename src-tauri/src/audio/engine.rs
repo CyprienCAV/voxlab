@@ -1,14 +1,21 @@
 use super::dsp::clean_mic::{CleanMicChain, CleanMicParams};
 use super::dsp::pitch_formant::{
-    PitchFormantNode, FORMANT_MAX_SEMITONES, FORMANT_MIN_SEMITONES, PITCH_MAX_SEMITONES,
+    LatencyMode, FORMANT_MAX_SEMITONES, FORMANT_MIN_SEMITONES, PITCH_MAX_SEMITONES,
     PITCH_MIN_SEMITONES,
+};
+use super::dsp::rack::{
+    CompiledRack, DspNode, DspNodeConfig, MacroDefinition, TransitionMode, TransitionRack,
+    MAX_DSP_NODES,
 };
 use super::dsp::{measure_block_levels, DSP_BLOCK_SIZE, ENGINE_SAMPLE_RATE};
 use super::monitor::AudioMonitorState;
+use super::tools::{LoopControl, LoopStatus, LoopTester, RecordingStatus, WavRecorderHandle};
 use crate::config::{AppConfig, ConfigState, MicProfile};
 use crossbeam_channel::Sender;
+use rtrb::Producer;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
 
@@ -24,7 +31,7 @@ pub struct EngineParams {
     pub gate_enabled: bool,
     pub gate_threshold_db: f32,
     pub limiter_enabled: bool,
-    // Signalsmith Stretch Pitch & Formants
+    // Simple Mode Pitch & Formants controls (mirrored to first pitch_formant node)
     pub pitch_semitones: f32,
     pub formant_semitones: f32,
     pub preserve_formants: bool,
@@ -129,10 +136,18 @@ pub struct EngineTelemetry {
     pub is_running: bool,
     pub bypass_hrp: bool,
     pub xruns: u64,
+    // Milestone 3 telemetry extensions
+    pub latency_mode: LatencyMode,
+    pub loop_status: LoopStatus,
+    pub loop_duration_sec: f32,
+    pub loop_position_sec: f32,
+    pub loop_mute_virtual: bool,
+    pub is_recording_wav: bool,
+    pub wav_recording_sec: f32,
 }
 
 impl EngineTelemetry {
-    pub fn idle(bypass_hrp: bool) -> Self {
+    pub fn idle(bypass_hrp: bool, latency_mode: LatencyMode) -> Self {
         Self {
             input_rms_db: -96.0,
             input_peak_db: -96.0,
@@ -144,6 +159,13 @@ impl EngineTelemetry {
             is_running: false,
             bypass_hrp,
             xruns: 0,
+            latency_mode,
+            loop_status: LoopStatus::Idle,
+            loop_duration_sec: 0.0,
+            loop_position_sec: 0.0,
+            loop_mute_virtual: true,
+            is_recording_wav: false,
+            wav_recording_sec: 0.0,
         }
     }
 }
@@ -154,6 +176,11 @@ pub struct EngineStateSnapshot {
     pub is_running: bool,
     pub bypass_hrp: bool,
     pub monitor_enabled: bool,
+    pub latency_mode: LatencyMode,
+    pub active_preset_id: String,
+    pub transition_mode: TransitionMode,
+    pub dsp_nodes: Vec<DspNode>,
+    pub macros: Vec<MacroDefinition>,
     pub params: EngineParams,
     pub telemetry: EngineTelemetry,
     pub active_input_name: Option<String>,
@@ -164,7 +191,23 @@ pub struct EngineStateSnapshot {
     pub monitor_sample_rate: u32,
     pub dsp_sample_rate: u32,
     pub monitor_warning: Option<String>,
+    pub is_recording_wav: bool,
+    pub last_wav_path: Option<String>,
     pub platform_supported: bool,
+}
+
+/// Non-blocking messages sent from IPC control threads to the dedicated DSP worker thread.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) enum DspCommand {
+    UpdateCleanMic(CleanMicParams),
+    UpdateRackInPlace(Vec<DspNode>),
+    SwapRack {
+        rack: Box<CompiledRack>,
+        transition: TransitionMode,
+    },
+    SetLatencyMode(LatencyMode),
+    AttachWavRecorder(Producer<f32>, Arc<AtomicU64>),
+    DetachWavRecorder,
 }
 
 /// Lock-free atomic bridge shared between the real-time callbacks, DSP thread, and telemetry thread.
@@ -187,10 +230,14 @@ pub(crate) struct SharedAtomics {
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub virtual_ring_fill: AtomicU32,
     pub refresh_hz: AtomicU32,
+    pub latency_mode: AtomicU8, // 0 = Live, 1 = Studio
+    pub is_recording_wav: AtomicBool,
+    pub wav_recording_sec: AtomicU32,
+    pub loop_ctrl: LoopControl,
 }
 
 impl SharedAtomics {
-    pub fn new(initial_params: &EngineParams, refresh_hz: u32) -> Self {
+    pub fn new(initial_params: &EngineParams, latency_mode: LatencyMode, refresh_hz: u32) -> Self {
         Self {
             input_rms_db: AtomicU32::new((-96.0f32).to_bits()),
             input_peak_db: AtomicU32::new((-96.0f32).to_bits()),
@@ -209,10 +256,31 @@ impl SharedAtomics {
             xruns: AtomicU64::new(0),
             virtual_ring_fill: AtomicU32::new(0),
             refresh_hz: AtomicU32::new(refresh_hz.clamp(5, 60)),
+            latency_mode: AtomicU8::new(if latency_mode == LatencyMode::Studio { 1 } else { 0 }),
+            is_recording_wav: AtomicBool::new(false),
+            wav_recording_sec: AtomicU32::new(0.0f32.to_bits()),
+            loop_ctrl: LoopControl::default(),
         }
     }
 
+    pub fn current_latency_mode(&self) -> LatencyMode {
+        if self.latency_mode.load(Ordering::Relaxed) == 1 {
+            LatencyMode::Studio
+        } else {
+            LatencyMode::Live
+        }
+    }
+
+    pub fn set_latency_mode(&self, mode: LatencyMode) {
+        self.latency_mode.store(
+            if mode == LatencyMode::Studio { 1 } else { 0 },
+            Ordering::Relaxed,
+        );
+    }
+
     pub fn snapshot_telemetry(&self) -> EngineTelemetry {
+        let (loop_status, loop_duration_sec, loop_position_sec, loop_mute_virtual) =
+            self.loop_ctrl.snapshot();
         EngineTelemetry {
             input_rms_db: f32::from_bits(self.input_rms_db.load(Ordering::Relaxed)),
             input_peak_db: f32::from_bits(self.input_peak_db.load(Ordering::Relaxed)),
@@ -224,30 +292,50 @@ impl SharedAtomics {
             is_running: self.is_running.load(Ordering::Relaxed),
             bypass_hrp: self.bypass_hrp.load(Ordering::Relaxed),
             xruns: self.xruns.load(Ordering::Relaxed),
+            latency_mode: self.current_latency_mode(),
+            loop_status,
+            loop_duration_sec,
+            loop_position_sec,
+            loop_mute_virtual,
+            is_recording_wav: self.is_recording_wav.load(Ordering::Relaxed),
+            wav_recording_sec: f32::from_bits(self.wav_recording_sec.load(Ordering::Relaxed)),
         }
     }
 
     pub fn reset_meters(&self) {
-        self.input_rms_db.store((-96.0f32).to_bits(), Ordering::Relaxed);
-        self.input_peak_db.store((-96.0f32).to_bits(), Ordering::Relaxed);
-        self.input_rms_linear.store(0.0f32.to_bits(), Ordering::Relaxed);
-        self.input_peak_linear.store(0.0f32.to_bits(), Ordering::Relaxed);
-        self.output_rms_db.store((-96.0f32).to_bits(), Ordering::Relaxed);
-        self.output_peak_db.store((-96.0f32).to_bits(), Ordering::Relaxed);
+        self.input_rms_db
+            .store((-96.0f32).to_bits(), Ordering::Relaxed);
+        self.input_peak_db
+            .store((-96.0f32).to_bits(), Ordering::Relaxed);
+        self.input_rms_linear
+            .store(0.0f32.to_bits(), Ordering::Relaxed);
+        self.input_peak_linear
+            .store(0.0f32.to_bits(), Ordering::Relaxed);
+        self.output_rms_db
+            .store((-96.0f32).to_bits(), Ordering::Relaxed);
+        self.output_peak_db
+            .store((-96.0f32).to_bits(), Ordering::Relaxed);
         self.gate_open.store(false, Ordering::Relaxed);
         self.latency_ms.store(0.0f32.to_bits(), Ordering::Relaxed);
-        self.dsp_cpu_percent.store(0.0f32.to_bits(), Ordering::Relaxed);
+        self.dsp_cpu_percent
+            .store(0.0f32.to_bits(), Ordering::Relaxed);
         self.is_running.store(false, Ordering::Relaxed);
+        self.is_recording_wav.store(false, Ordering::Relaxed);
+        self.wav_recording_sec
+            .store(0.0f32.to_bits(), Ordering::Relaxed);
+        self.loop_ctrl.reset_idle();
     }
 }
 
 /// Core 48 kHz mono real-time DSP processor shared across Windows runtime and Linux unit tests.
-/// Performs zero heap allocations per block.
+/// Runs Clean Mic -> LoopTester (Voice Lab 4s) -> Modular DSP Rack (up to 12 nodes) with
+/// clickless HRP Bypass and 80 ms preset transitions, performing ZERO heap allocations per block.
 pub struct DspPipeline {
     clean_mic: CleanMicChain,
-    pitch_node: PitchFormantNode,
+    rack: TransitionRack,
+    loop_tester: LoopTester,
     clean_buf: [f32; DSP_BLOCK_SIZE],
-    pitched_buf: [f32; DSP_BLOCK_SIZE],
+    rack_buf: [f32; DSP_BLOCK_SIZE],
     was_bypass: bool,
     crossfade_remaining: usize,
     crossfade_to_bypass: bool,
@@ -262,81 +350,92 @@ pub struct BlockMetrics {
     pub output_peak_db: f32,
     pub gate_open: bool,
     pub algorithmic_latency_samples: usize,
+    pub mute_virtual_output: bool,
+    pub retired_rack: Option<Box<CompiledRack>>,
 }
 
 impl DspPipeline {
-    pub fn new(initial_params: EngineParams) -> Result<Self, String> {
-        let params = initial_params.sanitized();
-        let clean_mic = CleanMicChain::new(params.clean_mic());
-        let mut pitch_node = PitchFormantNode::new_48khz_mono()?;
-        pitch_node.set_params_immediate(
-            params.pitch_semitones,
-            params.formant_semitones,
-            params.preserve_formants,
-        );
-
-        Ok(Self {
-            clean_mic,
-            pitch_node,
+    pub fn new(
+        clean_mic_params: CleanMicParams,
+        initial_rack: Box<CompiledRack>,
+    ) -> Self {
+        Self {
+            clean_mic: CleanMicChain::new(clean_mic_params),
+            rack: TransitionRack::new(initial_rack),
+            loop_tester: LoopTester::new(),
             clean_buf: [0.0; DSP_BLOCK_SIZE],
-            pitched_buf: [0.0; DSP_BLOCK_SIZE],
+            rack_buf: [0.0; DSP_BLOCK_SIZE],
             was_bypass: false,
             crossfade_remaining: 0,
             crossfade_to_bypass: false,
-        })
+        }
     }
 
-    pub fn update_params(&mut self, params: EngineParams) {
-        let safe = params.sanitized();
-        self.clean_mic.set_params(safe.clean_mic());
-        self.pitch_node.set_params(
-            safe.pitch_semitones,
-            safe.formant_semitones,
-            safe.preserve_formants,
-        );
+    pub fn update_clean_mic(&mut self, params: CleanMicParams) {
+        self.clean_mic.set_params(params);
+    }
+
+    pub fn try_update_rack_in_place(&mut self, nodes: &[DspNode]) -> bool {
+        self.rack.try_update_in_place(nodes)
+    }
+
+    pub fn swap_rack(
+        &mut self,
+        next: Box<CompiledRack>,
+        mode: TransitionMode,
+    ) -> Option<Box<CompiledRack>> {
+        self.rack.begin_transition(next, mode)
+    }
+
+    pub fn set_latency_mode(&mut self, mode: LatencyMode) {
+        self.rack.set_latency_mode(mode);
     }
 
     pub fn algorithmic_latency_samples(&self, bypass_hrp: bool) -> usize {
         let clean_lat = self.clean_mic.latency_samples();
-        let pitch_lat = if bypass_hrp {
+        let rack_lat = if bypass_hrp {
             0
         } else {
-            self.pitch_node.latency_samples()
+            self.rack.latency_samples()
         };
-        clean_lat + pitch_lat
+        clean_lat + rack_lat
     }
 
-    /// Processes a single 480-sample (10 ms @ 48 kHz) block with zero allocations.
+    /// Processes one 480-sample (10 ms @ 48 kHz) block with zero heap allocations.
     pub fn process_block(
         &mut self,
         raw_input: &[f32; DSP_BLOCK_SIZE],
         output: &mut [f32; DSP_BLOCK_SIZE],
         bypass_hrp: bool,
+        loop_ctrl: &LoopControl,
     ) -> BlockMetrics {
         let (input_rms_db, input_peak_db, input_rms_linear, input_peak_linear) =
             measure_block_levels(raw_input);
 
-        // Detect HRP Bypass transitions and schedule a smooth 10 ms (480-sample) clickless crossfade.
         if bypass_hrp != self.was_bypass {
             if !bypass_hrp {
-                // Leaving HRP bypass: reset stale spectral history cleanly before crossfading back in.
-                self.pitch_node.reset();
+                self.rack.reset();
             }
             self.crossfade_remaining = DSP_BLOCK_SIZE;
             self.crossfade_to_bypass = bypass_hrp;
             self.was_bypass = bypass_hrp;
         }
 
-        // Stage 1: Clean Mic (Gain -> 80 Hz HPF -> RNNoise -> Noise Gate -> -1 dBFS Limiter)
+        // Stage 1: Clean Mic (Gain -> HPF 80 Hz -> RNNoise -> Gate -> Limiter)
         self.clean_buf.copy_from_slice(raw_input);
         let gate_open = self.clean_mic.process_block(&mut self.clean_buf);
 
-        // Stage 2: Signalsmith Stretch Pitch & Formants (or clean HRP bypass with 10 ms crossfade)
+        // Stage 1.5: Voice Lab 4-second LoopTester (post-CleanMic, pre-DSP Rack)
+        let mute_virtual_output = self
+            .loop_tester
+            .process_post_clean_mic(&mut self.clean_buf, loop_ctrl);
+
+        // Stage 2: Modular DSP Rack (or click-free HRP Bypass)
+        let mut retired_rack = None;
         if bypass_hrp && self.crossfade_remaining == 0 {
             output.copy_from_slice(&self.clean_buf);
         } else {
-            self.pitch_node
-                .process_block(&self.clean_buf, &mut self.pitched_buf);
+            retired_rack = self.rack.process_block(&self.clean_buf, &mut self.rack_buf);
 
             if self.crossfade_remaining > 0 {
                 for i in 0..DSP_BLOCK_SIZE {
@@ -347,11 +446,11 @@ impl DspPipeline {
                         1.0 - progress
                     };
                     output[i] = self.clean_buf[i] * bypass_weight
-                        + self.pitched_buf[i] * (1.0 - bypass_weight);
+                        + self.rack_buf[i] * (1.0 - bypass_weight);
                 }
                 self.crossfade_remaining = 0;
             } else {
-                output.copy_from_slice(&self.pitched_buf);
+                output.copy_from_slice(&self.rack_buf);
             }
         }
 
@@ -366,6 +465,8 @@ impl DspPipeline {
             output_peak_db,
             gate_open,
             algorithmic_latency_samples: self.algorithmic_latency_samples(bypass_hrp),
+            mute_virtual_output,
+            retired_rack,
         }
     }
 }
@@ -395,14 +496,21 @@ impl Default for ActiveMetadata {
 }
 
 struct EngineRuntime {
-    params_tx: Sender<EngineParams>,
+    cmd_tx: Sender<DspCommand>,
     handle: platform::EngineHandle,
 }
 
 struct EngineInner {
     params: EngineParams,
+    active_preset_id: String,
+    transition_mode: TransitionMode,
+    dsp_nodes: Vec<DspNode>,
+    macros: Vec<MacroDefinition>,
+    assets_dir: Option<PathBuf>,
     metadata: ActiveMetadata,
     runtime: Option<EngineRuntime>,
+    wav_recorder: Option<WavRecorderHandle>,
+    last_wav_path: Option<String>,
 }
 
 pub struct AudioEngineState {
@@ -410,8 +518,31 @@ pub struct AudioEngineState {
     inner: Mutex<EngineInner>,
 }
 
+fn extract_pitch_from_nodes(nodes: &[DspNode], fallback: &EngineParams) -> (f32, f32, bool) {
+    for node in nodes {
+        if let DspNodeConfig::PitchFormant {
+            pitch_semitones,
+            formant_semitones,
+            preserve_formants,
+            ..
+        } = node.config
+        {
+            return (pitch_semitones, formant_semitones, preserve_formants);
+        }
+    }
+    (
+        fallback.pitch_semitones,
+        fallback.formant_semitones,
+        fallback.preserve_formants,
+    )
+}
+
 impl AudioEngineState {
-    pub fn from_config_state(config_state: &ConfigState) -> Self {
+    pub fn from_config_state(
+        config_state: &ConfigState,
+        initial_preset: &crate::packs::VoicePreset,
+        initial_assets_dir: Option<PathBuf>,
+    ) -> Self {
         let cfg = config_state.snapshot().unwrap_or_default();
         let mic_key = cfg
             .input_device_id
@@ -424,15 +555,26 @@ impl AudioEngineState {
             .copied()
             .unwrap_or_default()
             .sanitized();
-        let params = EngineParams::from_config(&cfg, &profile);
-        let refresh_hz = if cfg.potato_mode { 10 } else { 30 };
+        let mut params = EngineParams::from_config(&cfg, &profile);
+        let (p, f, pres) = extract_pitch_from_nodes(&initial_preset.nodes, &params);
+        params.pitch_semitones = p;
+        params.formant_semitones = f;
+        params.preserve_formants = pres;
 
+        let refresh_hz = if cfg.potato_mode { 10 } else { 30 };
         Self {
-            atomics: Arc::new(SharedAtomics::new(&params, refresh_hz)),
+            atomics: Arc::new(SharedAtomics::new(&params, cfg.latency_mode, refresh_hz)),
             inner: Mutex::new(EngineInner {
                 params,
+                active_preset_id: initial_preset.id.clone(),
+                transition_mode: initial_preset.transition_mode,
+                dsp_nodes: initial_preset.nodes.clone(),
+                macros: initial_preset.macros.clone(),
+                assets_dir: initial_assets_dir,
                 metadata: ActiveMetadata::default(),
                 runtime: None,
+                wav_recorder: None,
+                last_wav_path: None,
             }),
         }
     }
@@ -447,6 +589,107 @@ impl AudioEngineState {
             .store(hz.clamp(5, 60), Ordering::Relaxed);
     }
 
+    /// Loads a preset's DSP chain & macros into the live engine (building off-thread for zero audio blocking).
+    pub fn apply_preset_live(
+        &self,
+        preset_id: String,
+        nodes: Vec<DspNode>,
+        macros: Vec<MacroDefinition>,
+        transition_mode: TransitionMode,
+        assets_dir: Option<PathBuf>,
+        force_swap: bool,
+    ) -> Result<EngineStateSnapshot, String> {
+        if nodes.len() > MAX_DSP_NODES {
+            return Err(format!(
+                "La chaîne DSP dépasse la limite stricte de {MAX_DSP_NODES} nœuds."
+            ));
+        }
+
+        let latency_mode = self.atomics.current_latency_mode();
+        let clean_nodes: Vec<DspNode> = nodes.into_iter().map(DspNode::sanitized).collect();
+        let clean_macros: Vec<MacroDefinition> =
+            macros.into_iter().map(MacroDefinition::sanitized).collect();
+
+        // Decide whether we can update parameters in-place or need a compiled swap off the audio thread.
+        let need_rebuild = {
+            let guard = self
+                .inner
+                .lock()
+                .map_err(|_| "Verrou interne du moteur audio corrompu.".to_string())?;
+            if guard.runtime.is_none() {
+                false
+            } else if force_swap
+                || guard.dsp_nodes.len() != clean_nodes.len()
+                || guard.assets_dir != assets_dir
+            {
+                true
+            } else {
+                guard
+                    .dsp_nodes
+                    .iter()
+                    .zip(clean_nodes.iter())
+                    .any(|(a, b)| {
+                        a.id != b.id
+                            || std::mem::discriminant(&a.config)
+                                != std::mem::discriminant(&b.config)
+                            || assets_changed(&a.config, &b.config)
+                    })
+            }
+        };
+
+        // Compile new rack BEFORE acquiring the inner lock or touching the DSP thread (zero RT allocation).
+        let compiled_opt = if need_rebuild {
+            Some(Box::new(CompiledRack::build(
+                &clean_nodes,
+                latency_mode,
+                assets_dir.as_deref(),
+            )?))
+        } else {
+            None
+        };
+
+        {
+            let mut guard = self
+                .inner
+                .lock()
+                .map_err(|_| "Verrou interne du moteur audio corrompu.".to_string())?;
+            let (p, f, pres) = extract_pitch_from_nodes(&clean_nodes, &guard.params);
+            guard.params.pitch_semitones = p;
+            guard.params.formant_semitones = f;
+            guard.params.preserve_formants = pres;
+            guard.active_preset_id = preset_id;
+            guard.transition_mode = transition_mode;
+            guard.dsp_nodes = clean_nodes.clone();
+            guard.macros = clean_macros;
+            guard.assets_dir = assets_dir;
+
+            if let Some(runtime) = &guard.runtime {
+                if let Some(compiled) = compiled_opt {
+                    let _ = runtime.cmd_tx.send(DspCommand::SwapRack {
+                        rack: compiled,
+                        transition: transition_mode,
+                    });
+                } else {
+                    let _ = runtime
+                        .cmd_tx
+                        .send(DspCommand::UpdateRackInPlace(clean_nodes));
+                }
+            }
+        }
+
+        self.snapshot()
+    }
+
+    pub fn set_latency_mode_live(&self, mode: LatencyMode) -> Result<EngineStateSnapshot, String> {
+        self.atomics.set_latency_mode(mode);
+        if let Ok(guard) = self.inner.lock() {
+            if let Some(runtime) = &guard.runtime {
+                let _ = runtime.cmd_tx.send(DspCommand::SetLatencyMode(mode));
+            }
+        }
+        self.snapshot()
+    }
+
     pub fn snapshot(&self) -> Result<EngineStateSnapshot, String> {
         let guard = self
             .inner
@@ -456,6 +699,11 @@ impl AudioEngineState {
             is_running: self.atomics.is_running.load(Ordering::Relaxed),
             bypass_hrp: self.atomics.bypass_hrp.load(Ordering::Relaxed),
             monitor_enabled: self.atomics.monitor_enabled.load(Ordering::Relaxed),
+            latency_mode: self.atomics.current_latency_mode(),
+            active_preset_id: guard.active_preset_id.clone(),
+            transition_mode: guard.transition_mode,
+            dsp_nodes: guard.dsp_nodes.clone(),
+            macros: guard.macros.clone(),
             params: guard.params,
             telemetry: self.atomics.snapshot_telemetry(),
             active_input_name: guard.metadata.input_name.clone(),
@@ -466,27 +714,70 @@ impl AudioEngineState {
             monitor_sample_rate: guard.metadata.monitor_sample_rate,
             dsp_sample_rate: ENGINE_SAMPLE_RATE,
             monitor_warning: guard.metadata.monitor_warning.clone(),
+            is_recording_wav: self.atomics.is_recording_wav.load(Ordering::Relaxed),
+            last_wav_path: guard.last_wav_path.clone(),
             platform_supported: cfg!(target_os = "windows"),
         })
     }
 
     pub fn stop(&self, app: Option<&AppHandle>) {
+        let mut pending_wav = None;
         if let Ok(mut guard) = self.inner.lock() {
+            if let Some(runtime) = &guard.runtime {
+                let _ = runtime.cmd_tx.send(DspCommand::DetachWavRecorder);
+            }
+            pending_wav = guard.wav_recorder.take();
             if let Some(runtime) = guard.runtime.take() {
                 runtime.handle.stop();
             }
             guard.metadata = ActiveMetadata::default();
         }
+        if let Some(wav) = pending_wav {
+            let _ = wav.stop();
+        }
         self.atomics.reset_meters();
 
         if let Some(handle) = app {
             let bypass = self.atomics.bypass_hrp.load(Ordering::Relaxed);
-            let _ = handle.emit("engine-telemetry", EngineTelemetry::idle(bypass));
+            let mode = self.atomics.current_latency_mode();
+            let _ = handle.emit("engine-telemetry", EngineTelemetry::idle(bypass, mode));
             let _ = handle.emit(
                 "audio-level",
                 super::monitor::AudioLevelPayload::silent(false),
             );
         }
+    }
+}
+
+fn assets_changed(a: &DspNodeConfig, b: &DspNodeConfig) -> bool {
+    match (a, b) {
+        (
+            DspNodeConfig::Convolver {
+                ir_preset: p1,
+                ir_file: f1,
+                ..
+            },
+            DspNodeConfig::Convolver {
+                ir_preset: p2,
+                ir_file: f2,
+                ..
+            },
+        ) => p1 != p2 || f1 != f2,
+        (
+            DspNodeConfig::VocalTrigger {
+                mode: m1,
+                start_sfx_file: s1,
+                end_sfx_file: e1,
+                ..
+            },
+            DspNodeConfig::VocalTrigger {
+                mode: m2,
+                start_sfx_file: s2,
+                end_sfx_file: e2,
+                ..
+            },
+        ) => m1 != m2 || s1 != s2 || e1 != e2,
+        _ => false,
     }
 }
 
@@ -526,23 +817,31 @@ pub fn start_engine(
     config_state: State<'_, ConfigState>,
     monitor_state: State<'_, AudioMonitorState>,
 ) -> Result<EngineStateSnapshot, String> {
-    // Stop any standalone Jalon-1 input monitor before opening the microphone exclusively for the engine.
     monitor_state.stop(None);
-
-    // Stop any previously running engine cleanly before restarting.
     engine.stop(None);
 
     let cfg = config_state.snapshot()?;
     let refresh_hz = if cfg.potato_mode { 10 } else { 30 };
     engine.set_telemetry_refresh_hz(refresh_hz);
 
-    let params = {
+    let (params, nodes, assets_dir) = {
         let guard = engine
             .inner
             .lock()
             .map_err(|_| "Verrou interne du moteur audio corrompu.".to_string())?;
-        guard.params
+        (
+            guard.params,
+            guard.dsp_nodes.clone(),
+            guard.assets_dir.clone(),
+        )
     };
+
+    let latency_mode = engine.atomics.current_latency_mode();
+    let initial_rack = Box::new(CompiledRack::build(
+        &nodes,
+        latency_mode,
+        assets_dir.as_deref(),
+    )?);
 
     engine
         .atomics
@@ -554,13 +853,14 @@ pub fn start_engine(
         .store(params.monitor_volume.to_bits(), Ordering::Relaxed);
     engine.atomics.xruns.store(0, Ordering::Relaxed);
 
-    let (params_tx, params_rx) = crossbeam_channel::unbounded::<EngineParams>();
+    let (cmd_tx, cmd_rx) = crossbeam_channel::unbounded::<DspCommand>();
     let rings = EngineRings::new();
     let (handle, metadata) = platform::start_engine_runtime(
         app,
         &cfg,
-        params,
-        params_rx,
+        params.clean_mic(),
+        initial_rack,
+        cmd_rx,
         rings,
         Arc::clone(&engine.atomics),
     )?;
@@ -571,7 +871,7 @@ pub fn start_engine(
             .lock()
             .map_err(|_| "Verrou interne du moteur audio corrompu.".to_string())?;
         guard.metadata = metadata;
-        guard.runtime = Some(EngineRuntime { params_tx, handle });
+        guard.runtime = Some(EngineRuntime { cmd_tx, handle });
     }
 
     engine.snapshot()
@@ -603,18 +903,94 @@ pub fn set_engine_params(
         .monitor_volume
         .store(safe.monitor_volume.to_bits(), Ordering::Relaxed);
 
+    let mut updated_nodes: Option<Vec<DspNode>> = None;
+    let mut need_swap_rack = false;
+    let mut assets_dir_clone: Option<PathBuf> = None;
+    let mut transition_mode = TransitionMode::Crossfade;
+
     {
         let mut guard = engine
             .inner
             .lock()
             .map_err(|_| "Verrou interne du moteur audio corrompu.".to_string())?;
+
+        let pitch_changed = (safe.pitch_semitones - guard.params.pitch_semitones).abs() > 1e-4
+            || (safe.formant_semitones - guard.params.formant_semitones).abs() > 1e-4
+            || safe.preserve_formants != guard.params.preserve_formants;
+
         guard.params = safe;
+
         if let Some(runtime) = &guard.runtime {
-            let _ = runtime.params_tx.send(safe);
+            let _ = runtime
+                .cmd_tx
+                .send(DspCommand::UpdateCleanMic(safe.clean_mic()));
+        }
+
+        if pitch_changed {
+            // Update the first PitchFormant node in-place, or append one if the user edits pitch on `original`.
+            if let Some(pf_node) = guard
+                .dsp_nodes
+                .iter_mut()
+                .find(|n| matches!(n.config, DspNodeConfig::PitchFormant { .. }))
+            {
+                if let DspNodeConfig::PitchFormant {
+                    pitch_semitones,
+                    formant_semitones,
+                    preserve_formants,
+                    ..
+                } = &mut pf_node.config
+                {
+                    *pitch_semitones = safe.pitch_semitones;
+                    *formant_semitones = safe.formant_semitones;
+                    *preserve_formants = safe.preserve_formants;
+                }
+                updated_nodes = Some(guard.dsp_nodes.clone());
+            } else if (safe.pitch_semitones.abs() > 0.05 || safe.formant_semitones.abs() > 0.05)
+                && guard.dsp_nodes.len() < MAX_DSP_NODES
+            {
+                guard.dsp_nodes.insert(
+                    0,
+                    DspNode {
+                        id: "pf_main".to_string(),
+                        enabled: true,
+                        config: DspNodeConfig::PitchFormant {
+                            pitch_semitones: safe.pitch_semitones,
+                            formant_semitones: safe.formant_semitones,
+                            preserve_formants: safe.preserve_formants,
+                            mix: 1.0,
+                        },
+                    },
+                );
+                updated_nodes = Some(guard.dsp_nodes.clone());
+                need_swap_rack = guard.runtime.is_some();
+                assets_dir_clone = guard.assets_dir.clone();
+                transition_mode = guard.transition_mode;
+            }
         }
     }
 
-    // Persist pitch/formant/volumes smoothly into AppConfig (mic profile saved via save_mic_profile).
+    if let Some(nodes) = updated_nodes {
+        if need_swap_rack {
+            let compiled = Box::new(CompiledRack::build(
+                &nodes,
+                engine.atomics.current_latency_mode(),
+                assets_dir_clone.as_deref(),
+            )?);
+            if let Ok(guard) = engine.inner.lock() {
+                if let Some(runtime) = &guard.runtime {
+                    let _ = runtime.cmd_tx.send(DspCommand::SwapRack {
+                        rack: compiled,
+                        transition: transition_mode,
+                    });
+                }
+            }
+        } else if let Ok(guard) = engine.inner.lock() {
+            if let Some(runtime) = &guard.runtime {
+                let _ = runtime.cmd_tx.send(DspCommand::UpdateRackInPlace(nodes));
+            }
+        }
+    }
+
     let _ = config_state.update_and_persist(|cfg| {
         cfg.pitch_semitones = safe.pitch_semitones;
         cfg.formant_semitones = safe.formant_semitones;
@@ -627,10 +1003,7 @@ pub fn set_engine_params(
 }
 
 #[tauri::command]
-pub fn set_bypass_hrp(
-    engine: State<'_, AudioEngineState>,
-    bypass: bool,
-) -> Result<bool, String> {
+pub fn set_bypass_hrp(engine: State<'_, AudioEngineState>, bypass: bool) -> Result<bool, String> {
     engine.atomics.bypass_hrp.store(bypass, Ordering::Relaxed);
     Ok(bypass)
 }
@@ -655,9 +1028,6 @@ pub fn set_monitor_enabled(
             .store(clamped.to_bits(), Ordering::Relaxed);
         if let Ok(mut guard) = engine.inner.lock() {
             guard.params.monitor_volume = clamped;
-            if let Some(runtime) = &guard.runtime {
-                let _ = runtime.params_tx.send(guard.params);
-            }
         }
         let _ = config_state.update_and_persist(|cfg| {
             cfg.monitor_volume = clamped;
@@ -700,7 +1070,6 @@ pub fn save_mic_profile(
         .to_string();
     let saved = config_state.save_mic_profile_for(key, profile)?;
 
-    // Also push updated Clean Mic profile immediately into the live DSP engine without blocking.
     if let Ok(mut guard) = engine.inner.lock() {
         guard.params.input_gain_db = saved.input_gain_db;
         guard.params.hpf_enabled = saved.hpf_enabled;
@@ -709,17 +1078,157 @@ pub fn save_mic_profile(
         guard.params.gate_threshold_db = saved.gate_threshold_db;
         guard.params.limiter_enabled = saved.limiter_enabled;
         if let Some(runtime) = &guard.runtime {
-            let _ = runtime.params_tx.send(guard.params);
+            let _ = runtime
+                .cmd_tx
+                .send(DspCommand::UpdateCleanMic(saved));
         }
     }
 
     Ok(saved)
 }
 
+// ---------------------------------------------------------------------------
+// Voice Lab IPC Commands: 4s LoopTester & Lock-Free WAV Recorder
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub fn start_loop_record(engine: State<'_, AudioEngineState>) -> Result<EngineStateSnapshot, String> {
+    if !engine.is_running() {
+        return Err("Activez le moteur audio avant d'enregistrer une boucle 4 s.".to_string());
+    }
+    engine.atomics.loop_ctrl.request_start_record();
+    engine.snapshot()
+}
+
+#[tauri::command]
+pub fn stop_loop_record(engine: State<'_, AudioEngineState>) -> Result<EngineStateSnapshot, String> {
+    engine.atomics.loop_ctrl.request_stop_record();
+    engine.snapshot()
+}
+
+#[tauri::command]
+pub fn set_loop_playback(
+    engine: State<'_, AudioEngineState>,
+    playing: bool,
+    mute_virtual: Option<bool>,
+) -> Result<EngineStateSnapshot, String> {
+    if let Some(mute) = mute_virtual {
+        engine.atomics.loop_ctrl.set_mute_virtual(mute);
+    }
+    engine.atomics.loop_ctrl.request_playback(playing);
+    engine.snapshot()
+}
+
+#[tauri::command]
+pub fn clear_loop(engine: State<'_, AudioEngineState>) -> Result<EngineStateSnapshot, String> {
+    engine.atomics.loop_ctrl.request_clear();
+    engine.snapshot()
+}
+
+#[tauri::command]
+pub fn start_wav_recording(
+    engine: State<'_, AudioEngineState>,
+    config_state: State<'_, ConfigState>,
+) -> Result<RecordingStatus, String> {
+    if !engine.is_running() {
+        return Err("Activez le moteur audio avant de lancer un enregistrement WAV.".to_string());
+    }
+
+    let recordings_dir = config_state.recordings_dir();
+    let (handle, prod) = WavRecorderHandle::start(&recordings_dir)?;
+    let path_str = handle.file_path_string();
+    let written_arc = handle.samples_written_arc();
+
+    let old_wav = {
+        let mut guard = engine
+            .inner
+            .lock()
+            .map_err(|_| "Verrou interne du moteur audio corrompu.".to_string())?;
+        let prev = guard.wav_recorder.replace(handle);
+        guard.last_wav_path = Some(path_str.clone());
+        if let Some(runtime) = &guard.runtime {
+            let _ = runtime
+                .cmd_tx
+                .send(DspCommand::AttachWavRecorder(prod, written_arc));
+        }
+        prev
+    };
+    if let Some(prev) = old_wav {
+        let _ = prev.stop();
+    }
+
+    engine.atomics.is_recording_wav.store(true, Ordering::Relaxed);
+    engine
+        .atomics
+        .wav_recording_sec
+        .store(0.0f32.to_bits(), Ordering::Relaxed);
+
+    Ok(RecordingStatus {
+        is_recording: true,
+        file_path: Some(path_str),
+        duration_sec: 0.0,
+    })
+}
+
+#[tauri::command]
+pub fn stop_wav_recording(
+    engine: State<'_, AudioEngineState>,
+) -> Result<RecordingStatus, String> {
+    let wav_opt = {
+        let mut guard = engine
+            .inner
+            .lock()
+            .map_err(|_| "Verrou interne du moteur audio corrompu.".to_string())?;
+        if let Some(runtime) = &guard.runtime {
+            let _ = runtime.cmd_tx.send(DspCommand::DetachWavRecorder);
+        }
+        guard.wav_recorder.take()
+    };
+
+    engine
+        .atomics
+        .is_recording_wav
+        .store(false, Ordering::Relaxed);
+
+    if let Some(wav) = wav_opt {
+        let status = wav.stop()?;
+        if let Ok(mut guard) = engine.inner.lock() {
+            guard.last_wav_path = status.file_path.clone();
+        }
+        engine
+            .atomics
+            .wav_recording_sec
+            .store(status.duration_sec.to_bits(), Ordering::Relaxed);
+        Ok(status)
+    } else {
+        let last_path = engine
+            .inner
+            .lock()
+            .ok()
+            .and_then(|g| g.last_wav_path.clone());
+        Ok(RecordingStatus {
+            is_recording: false,
+            file_path: last_path,
+            duration_sec: 0.0,
+        })
+    }
+}
+
+pub fn check_preset_assets_dir(presets_dir: &Path, preset_id: &str) -> Option<PathBuf> {
+    let dir = presets_dir.join(preset_id).join("assets");
+    if dir.is_dir() {
+        Some(dir)
+    } else {
+        None
+    }
+}
+
 #[cfg(target_os = "windows")]
 mod platform {
-    use super::{ActiveMetadata, DspPipeline, EngineParams, EngineRings, SharedAtomics};
+    use super::{ActiveMetadata, DspCommand, DspPipeline, EngineRings, SharedAtomics};
     use crate::audio::devices::{list_audio_devices_internal, AudioDeviceInfo, AudioDirection};
+    use crate::audio::dsp::clean_mic::CleanMicParams;
+    use crate::audio::dsp::rack::CompiledRack;
     use crate::audio::dsp::resampler::StreamResampler;
     use crate::audio::dsp::{DSP_BLOCK_SIZE, ENGINE_SAMPLE_RATE};
     use crate::audio::monitor::AudioLevelPayload;
@@ -728,13 +1237,12 @@ mod platform {
     use cpal::{Sample, SampleFormat, Stream, StreamConfig};
     use crossbeam_channel::Receiver;
     use rtrb::{Consumer, Producer};
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::{mpsc, Arc};
     use std::thread::{self, JoinHandle};
     use std::time::{Duration, Instant};
     use tauri::{AppHandle, Emitter};
 
-    /// Drift guard ceiling (~40 ms): prevents multi-hour clock drift between USB mics and VB-CABLE.
     const OUTPUT_DRIFT_HIGH_WATER: usize = DSP_BLOCK_SIZE * 4;
     const OUTPUT_DRIFT_TARGET: usize = DSP_BLOCK_SIZE * 2;
 
@@ -908,7 +1416,6 @@ mod platform {
                                 .store(available as u32, Ordering::Relaxed);
                         }
 
-                        // If headphone monitor is disabled, drain cleanly and output silence (0 ms hot-toggle).
                         if is_monitor && !atomics.monitor_enabled.load(Ordering::Relaxed) {
                             if available > 0 {
                                 if let Ok(chunk) = consumer.read_chunk(available) {
@@ -922,7 +1429,6 @@ mod platform {
                             return;
                         }
 
-                        // Clock-drift guard: cap backlog so latency never creeps upward over hours.
                         if available > OUTPUT_DRIFT_HIGH_WATER {
                             let to_drop = available - OUTPUT_DRIFT_TARGET;
                             if let Ok(chunk) = consumer.read_chunk(to_drop) {
@@ -951,7 +1457,6 @@ mod platform {
                                             atomics.xruns.fetch_add(1, Ordering::Relaxed);
                                         }
                                     }
-                                    // Smooth decay to zero on underrun to avoid audible clicks.
                                     last_sample *= 0.92;
                                     last_sample
                                 }
@@ -987,14 +1492,14 @@ mod platform {
     pub fn start_engine_runtime(
         app: AppHandle,
         cfg: &AppConfig,
-        initial_params: EngineParams,
-        params_rx: Receiver<EngineParams>,
+        clean_mic_params: CleanMicParams,
+        initial_rack: Box<CompiledRack>,
+        cmd_rx: Receiver<DspCommand>,
         rings: EngineRings,
         atomics: Arc<SharedAtomics>,
     ) -> Result<(EngineHandle, ActiveMetadata), String> {
         let wasapi_devices = list_audio_devices_internal()?;
 
-        // Pick virtual output: configured virtual device, else auto-detected VB-CABLE render endpoint.
         let virtual_id = cfg
             .virtual_output_device_id
             .clone()
@@ -1009,8 +1514,7 @@ mod platform {
         let input_id = cfg.input_device_id.clone();
         let monitor_id = cfg.monitor_device_id.clone();
 
-        // Pre-construct the DSP pipeline before launching streams so any init error surfaces cleanly.
-        let mut dsp_pipeline = DspPipeline::new(initial_params)?;
+        let mut dsp_pipeline = DspPipeline::new(clean_mic_params, initial_rack);
 
         let EngineRings {
             in_prod,
@@ -1021,11 +1525,14 @@ mod platform {
             monitor_cons,
         } = rings;
 
+        // Off-thread retirement channel so old CompiledRack Box drops NEVER run on the DSP thread.
+        let (retire_tx, retire_rx) = crossbeam_channel::unbounded::<Box<CompiledRack>>();
+
         let stop_flag = Arc::new(AtomicBool::new(false));
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
         let (ready_tx, ready_rx) = mpsc::channel::<Result<ActiveMetadata, String>>();
 
-        // Thread 1: Owns cpal WASAPI streams (capture + virtual output + optional monitor output).
+        // Thread 1: WASAPI streams host
         let host_atomics = Arc::clone(&atomics);
         let host_stop = Arc::clone(&stop_flag);
         let audio_host_handle = thread::Builder::new()
@@ -1081,14 +1588,12 @@ mod platform {
                     }
                 };
 
-                // Optional headphone monitor output: never prevents main virtual routing from starting.
                 let mut monitor_name_opt: Option<String> = None;
                 let mut monitor_sr: u32 = 0;
                 let mut monitor_warning: Option<String> = None;
                 let mut monitor_stream: Option<Stream> = None;
 
-                let is_same_as_virtual =
-                    monitor_id.is_some() && monitor_id == virtual_id;
+                let is_same_as_virtual = monitor_id.is_some() && monitor_id == virtual_id;
                 if !is_same_as_virtual {
                     match resolve_cpal_device(
                         &host,
@@ -1109,9 +1614,7 @@ mod platform {
                                         monitor_sr = sr;
                                         monitor_stream = Some(stream);
                                     }
-                                    Err(err) => {
-                                        monitor_warning = Some(err);
-                                    }
+                                    Err(err) => monitor_warning = Some(err),
                                 }
                             } else {
                                 monitor_warning = Some(
@@ -1120,9 +1623,7 @@ mod platform {
                                 );
                             }
                         }
-                        Err(err) => {
-                            monitor_warning = Some(err);
-                        }
+                        Err(err) => monitor_warning = Some(err),
                     }
                 } else {
                     monitor_warning = Some(
@@ -1158,7 +1659,6 @@ mod platform {
                 host_atomics.is_running.store(true, Ordering::SeqCst);
                 let _ = ready_tx.send(Ok(meta));
 
-                // Hold streams alive until stopped.
                 while !host_stop.load(Ordering::Relaxed) {
                     thread::sleep(Duration::from_millis(10));
                 }
@@ -1183,7 +1683,7 @@ mod platform {
             }
         };
 
-        // Thread 2: Dedicated lock-free 48 kHz DSP worker thread (480 samples = 10 ms blocks).
+        // Thread 2: Dedicated lock-free 48 kHz DSP worker thread
         let dsp_atomics = Arc::clone(&atomics);
         let dsp_stop = Arc::clone(&stop_flag);
         let dsp_handle = thread::Builder::new()
@@ -1191,12 +1691,33 @@ mod platform {
             .spawn(move || {
                 let mut raw_buf = [0.0f32; DSP_BLOCK_SIZE];
                 let mut out_buf = [0.0f32; DSP_BLOCK_SIZE];
+                let mut silent_buf = [0.0f32; DSP_BLOCK_SIZE];
                 let mut cpu_smoothed = 0.0f32;
+                let mut wav_prod: Option<(Producer<f32>, Arc<AtomicU64>)> = None;
 
                 while !dsp_stop.load(Ordering::Relaxed) {
-                    // Drain any live parameter updates without blocking.
-                    while let Ok(new_params) = params_rx.try_recv() {
-                        dsp_pipeline.update_params(new_params);
+                    // Drain all non-blocking DSP control commands
+                    while let Ok(cmd) = cmd_rx.try_recv() {
+                        match cmd {
+                            DspCommand::UpdateCleanMic(cm) => dsp_pipeline.update_clean_mic(cm),
+                            DspCommand::UpdateRackInPlace(nodes) => {
+                                let _ = dsp_pipeline.try_update_rack_in_place(&nodes);
+                            }
+                            DspCommand::SwapRack { rack, transition } => {
+                                if let Some(retired) = dsp_pipeline.swap_rack(rack, transition) {
+                                    let _ = retire_tx.send(retired);
+                                }
+                            }
+                            DspCommand::SetLatencyMode(mode) => {
+                                dsp_pipeline.set_latency_mode(mode);
+                            }
+                            DspCommand::AttachWavRecorder(prod, written) => {
+                                wav_prod = Some((prod, written));
+                            }
+                            DspCommand::DetachWavRecorder => {
+                                wav_prod = None;
+                            }
+                        }
                     }
 
                     if in_cons.slots() < DSP_BLOCK_SIZE {
@@ -1206,7 +1727,6 @@ mod platform {
 
                     let t0 = Instant::now();
 
-                    // Pop 480 mono 48 kHz samples from lock-free input ring buffer.
                     if let Ok(chunk) = in_cons.read_chunk(DSP_BLOCK_SIZE) {
                         let (first, second) = chunk.as_slices();
                         let n1 = first.len();
@@ -1220,17 +1740,32 @@ mod platform {
                     }
 
                     let bypass_hrp = dsp_atomics.bypass_hrp.load(Ordering::Relaxed);
-                    let metrics = dsp_pipeline.process_block(&raw_buf, &mut out_buf, bypass_hrp);
+                    let metrics = dsp_pipeline.process_block(
+                        &raw_buf,
+                        &mut out_buf,
+                        bypass_hrp,
+                        &dsp_atomics.loop_ctrl,
+                    );
 
-                    // Push processed 480 samples to Virtual Output ring buffer (VB-CABLE).
-                    let free_virt = virtual_prod.slots();
-                    if free_virt >= DSP_BLOCK_SIZE {
+                    if let Some(retired) = metrics.retired_rack {
+                        let _ = retire_tx.send(retired);
+                    }
+
+                    // Push processed (or muted during Voice Lab loop auditioning) audio to VB-CABLE
+                    let virt_src: &[f32; DSP_BLOCK_SIZE] = if metrics.mute_virtual_output {
+                        silent_buf.fill(0.0);
+                        &silent_buf
+                    } else {
+                        &out_buf
+                    };
+
+                    if virtual_prod.slots() >= DSP_BLOCK_SIZE {
                         if let Ok(mut chunk) = virtual_prod.write_chunk(DSP_BLOCK_SIZE) {
                             let (first, second) = chunk.as_mut_slices();
                             let n1 = first.len();
-                            first.copy_from_slice(&out_buf[..n1]);
+                            first.copy_from_slice(&virt_src[..n1]);
                             if !second.is_empty() {
-                                second.copy_from_slice(&out_buf[n1..]);
+                                second.copy_from_slice(&virt_src[n1..]);
                             }
                             chunk.commit_all();
                         }
@@ -1238,7 +1773,7 @@ mod platform {
                         dsp_atomics.xruns.fetch_add(1, Ordering::Relaxed);
                     }
 
-                    // Push processed 480 samples to Headphone Monitor ring buffer only if enabled.
+                    // Push processed audio to Headphone Monitor ring buffer if Hear Myself is enabled
                     if dsp_atomics.monitor_enabled.load(Ordering::Relaxed)
                         && monitor_prod.slots() >= DSP_BLOCK_SIZE
                     {
@@ -1253,21 +1788,40 @@ mod platform {
                         }
                     }
 
-                    // Measure DSP CPU load (% of 10 ms block budget) and true end-to-end latency.
+                    // Push processed voice into lock-free WAV recorder ring buffer if recording
+                    if let Some((ref mut prod, ref written)) = wav_prod {
+                        if prod.slots() >= DSP_BLOCK_SIZE {
+                            if let Ok(mut chunk) = prod.write_chunk(DSP_BLOCK_SIZE) {
+                                let (first, second) = chunk.as_mut_slices();
+                                let n1 = first.len();
+                                first.copy_from_slice(&out_buf[..n1]);
+                                if !second.is_empty() {
+                                    second.copy_from_slice(&out_buf[n1..]);
+                                }
+                                chunk.commit_all();
+                            }
+                        }
+                        let dur =
+                            written.load(Ordering::Relaxed) as f32 / ENGINE_SAMPLE_RATE as f32;
+                        dsp_atomics
+                            .wav_recording_sec
+                            .store(dur.to_bits(), Ordering::Relaxed);
+                    }
+
                     let elapsed_ms = t0.elapsed().as_secs_f32() * 1000.0;
-                    let block_budget_ms = (DSP_BLOCK_SIZE as f32 * 1000.0) / ENGINE_SAMPLE_RATE as f32;
+                    let block_budget_ms =
+                        (DSP_BLOCK_SIZE as f32 * 1000.0) / ENGINE_SAMPLE_RATE as f32;
                     let instant_cpu = ((elapsed_ms / block_budget_ms) * 100.0).clamp(0.0, 100.0);
                     cpu_smoothed = cpu_smoothed * 0.8 + instant_cpu * 0.2;
 
-                    // Real latency: WASAPI shared input (~10 ms) + input ring + CleanMic/RNNoise + Signalsmith + output ring + WASAPI shared output (~10 ms)
-                    let in_ring_ms = (in_cons.slots() as f32 * 1000.0) / ENGINE_SAMPLE_RATE as f32;
+                    let in_ring_ms =
+                        (in_cons.slots() as f32 * 1000.0) / ENGINE_SAMPLE_RATE as f32;
                     let out_ring_ms = (dsp_atomics.virtual_ring_fill.load(Ordering::Relaxed) as f32
                         * 1000.0)
                         / ENGINE_SAMPLE_RATE as f32;
                     let algo_ms = (metrics.algorithmic_latency_samples as f32 * 1000.0)
                         / ENGINE_SAMPLE_RATE as f32;
-                    let wasapi_io_ms = 20.0f32; // ~10 ms capture + ~10 ms render Windows WASAPI shared periods
-                    let total_latency_ms = wasapi_io_ms + in_ring_ms + algo_ms + out_ring_ms;
+                    let total_latency_ms = 20.0 + in_ring_ms + algo_ms + out_ring_ms;
 
                     dsp_atomics
                         .input_rms_db
@@ -1300,43 +1854,45 @@ mod platform {
             })
             .map_err(|e| format!("Impossible de créer le thread DSP audio : {e}"))?;
 
-        // Thread 3: Throttled telemetry emitter (30 Hz normal, 10 Hz Potato Mode).
+        // Thread 3: Throttled telemetry emitter + off-thread rack deallocator (zero drop on DSP thread)
         let tel_atomics = Arc::clone(&atomics);
         let tel_stop = Arc::clone(&stop_flag);
         let telemetry_handle = thread::Builder::new()
             .name("voxlab-telemetry".to_string())
-            .spawn(move || {
-                loop {
-                    let hz = tel_atomics.refresh_hz.load(Ordering::Relaxed).clamp(5, 60);
-                    let interval = Duration::from_millis((1000 / hz) as u64);
-                    match stop_rx.recv_timeout(interval) {
-                        Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                        Err(mpsc::RecvTimeoutError::Timeout) => {
-                            if tel_stop.load(Ordering::Relaxed) {
-                                break;
-                            }
-                            let telemetry = tel_atomics.snapshot_telemetry();
-                            let _ = app.emit("engine-telemetry", telemetry);
+            .spawn(move || loop {
+                // Free any retired racks safely off the real-time audio thread
+                while let Ok(retired) = retire_rx.try_recv() {
+                    drop(retired);
+                }
 
-                            // Keep SettingsPage VuMeter seamlessly synchronized while engine is running.
-                            let peak_linear = f32::from_bits(
-                                tel_atomics.input_peak_linear.load(Ordering::Relaxed),
-                            );
-                            let rms_linear = f32::from_bits(
-                                tel_atomics.input_rms_linear.load(Ordering::Relaxed),
-                            );
-                            let _ = app.emit(
-                                "audio-level",
-                                AudioLevelPayload {
-                                    rms_db: telemetry.input_rms_db,
-                                    peak_db: telemetry.input_peak_db,
-                                    rms_linear,
-                                    peak_linear,
-                                    clipping: peak_linear >= 0.99,
-                                    active: telemetry.is_running,
-                                },
-                            );
+                let hz = tel_atomics.refresh_hz.load(Ordering::Relaxed).clamp(5, 60);
+                let interval = Duration::from_millis((1000 / hz) as u64);
+                match stop_rx.recv_timeout(interval) {
+                    Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        if tel_stop.load(Ordering::Relaxed) {
+                            break;
                         }
+                        let telemetry = tel_atomics.snapshot_telemetry();
+                        let _ = app.emit("engine-telemetry", telemetry);
+
+                        let peak_linear = f32::from_bits(
+                            tel_atomics.input_peak_linear.load(Ordering::Relaxed),
+                        );
+                        let rms_linear = f32::from_bits(
+                            tel_atomics.input_rms_linear.load(Ordering::Relaxed),
+                        );
+                        let _ = app.emit(
+                            "audio-level",
+                            AudioLevelPayload {
+                                rms_db: telemetry.input_rms_db,
+                                peak_db: telemetry.input_peak_db,
+                                rms_linear,
+                                peak_linear,
+                                clipping: peak_linear >= 0.99,
+                                active: telemetry.is_running,
+                            },
+                        );
                     }
                 }
             })
@@ -1357,7 +1913,9 @@ mod platform {
 
 #[cfg(not(target_os = "windows"))]
 mod platform {
-    use super::{ActiveMetadata, EngineParams, EngineRings, SharedAtomics};
+    use super::{ActiveMetadata, DspCommand, EngineRings, SharedAtomics};
+    use crate::audio::dsp::clean_mic::CleanMicParams;
+    use crate::audio::dsp::rack::CompiledRack;
     use crate::config::AppConfig;
     use crossbeam_channel::Receiver;
     use std::sync::Arc;
@@ -1369,13 +1927,12 @@ mod platform {
         pub fn stop(self) {}
     }
 
-    /// Clean non-Windows fallback: keeps the full DSP pipeline compiled and unit-tested
-    /// while honestly reporting that live WASAPI capture/VB-CABLE routing requires Windows 10/11.
     pub fn start_engine_runtime(
         _app: AppHandle,
         _cfg: &AppConfig,
-        _initial_params: EngineParams,
-        _params_rx: Receiver<EngineParams>,
+        _clean_mic_params: CleanMicParams,
+        _initial_rack: Box<CompiledRack>,
+        _cmd_rx: Receiver<DspCommand>,
         _rings: EngineRings,
         _atomics: Arc<SharedAtomics>,
     ) -> Result<(EngineHandle, ActiveMetadata), String> {
@@ -1392,22 +1949,42 @@ mod tests {
     use std::f32::consts::TAU;
 
     #[test]
-    fn lock_free_ringbuffer_pipeline_and_hrp_bypass_end_to_end() {
-        let initial = EngineParams {
+    fn lock_free_ringbuffer_modular_pipeline_and_hrp_bypass_end_to_end() {
+        let clean = CleanMicParams {
             input_gain_db: 2.0,
             hpf_enabled: true,
             rnnoise_enabled: true,
             gate_enabled: true,
             gate_threshold_db: -45.0,
             limiter_enabled: true,
-            pitch_semitones: 5.0,
-            formant_semitones: -2.0,
-            preserve_formants: true,
-            master_volume: 1.0,
-            monitor_volume: 0.75,
         };
+        let nodes = vec![
+            DspNode {
+                id: "pf".into(),
+                enabled: true,
+                config: DspNodeConfig::PitchFormant {
+                    pitch_semitones: 5.0,
+                    formant_semitones: -2.0,
+                    preserve_formants: true,
+                    mix: 1.0,
+                },
+            },
+            DspNode {
+                id: "sat".into(),
+                enabled: true,
+                config: DspNodeConfig::Saturation {
+                    drive: 0.25,
+                    tone: 0.65,
+                    output_gain_db: 0.0,
+                },
+            },
+        ];
+        let rack = Box::new(
+            CompiledRack::build(&nodes, LatencyMode::Live, None).expect("Failed to compile rack"),
+        );
+        let mut pipeline = DspPipeline::new(clean, rack);
+        let loop_ctrl = LoopControl::default();
 
-        let mut pipeline = DspPipeline::new(initial).expect("Failed to initialize DspPipeline");
         let EngineRings {
             mut in_prod,
             mut in_cons,
@@ -1423,44 +2000,35 @@ mod tests {
 
         let active_lat = pipeline.algorithmic_latency_samples(false);
         let bypass_lat = pipeline.algorithmic_latency_samples(true);
-        assert!(
-            active_lat > bypass_lat,
-            "Active pitch latency ({active_lat}) should exceed HRP bypass latency ({bypass_lat})"
-        );
+        assert!(active_lat > bypass_lat);
 
-        // Run 45 blocks: first 30 with pitch active, next 15 in HRP Bypass.
         for block in 0..45 {
             for _ in 0..DSP_BLOCK_SIZE {
                 let t = phase as f32 / ENGINE_SAMPLE_RATE as f32;
                 let s = 0.25 * (TAU * 210.0 * t).sin() + 0.12 * (TAU * 420.0 * t).sin();
-                in_prod.push(s).expect("Input ring buffer overflow in test");
+                in_prod.push(s).expect("Input ring overflow");
                 phase += 1;
             }
-
             for slot in &mut raw_buf {
-                *slot = in_cons.pop().expect("Input ring buffer underflow in test");
+                *slot = in_cons.pop().expect("Input ring underflow");
             }
 
             let bypass = block >= 30;
-            let metrics = pipeline.process_block(&raw_buf, &mut out_buf, bypass);
+            let metrics = pipeline.process_block(&raw_buf, &mut out_buf, bypass, &loop_ctrl);
             assert!(metrics.input_rms_db.is_finite());
             assert!(metrics.output_rms_db.is_finite());
-            // RNNoise warms up on the initial 1-2 frames (10-20 ms) before audio exits.
+            assert!(!metrics.mute_virtual_output);
             if block >= 3 {
-                assert!(
-                    metrics.gate_open,
-                    "Voice test signal should open the noise gate at block {block}"
-                );
+                assert!(metrics.gate_open);
             }
 
             for &s in &out_buf {
-                assert!(s.is_finite(), "Non-finite output sample at block {block}");
-                assert!(s.abs() <= 1.2, "Excessive output amplitude {s} at block {block}");
-                virt_prod.push(s).expect("Virtual ring buffer overflow");
-                mon_prod.push(s * 0.75).expect("Monitor ring buffer overflow");
+                assert!(s.is_finite());
+                assert!(s.abs() <= 1.6);
+                virt_prod.push(s).expect("Virtual ring overflow");
+                mon_prod.push(s * 0.75).expect("Monitor ring overflow");
             }
 
-            // Drain virtual & monitor ring buffers as output callbacks would
             let mut virt_sum_sq = 0.0f32;
             for _ in 0..DSP_BLOCK_SIZE {
                 let v = virt_cons.pop().expect("Virtual pop failed");
@@ -1468,13 +2036,9 @@ mod tests {
                 assert!((m - v * 0.75).abs() < 1e-5);
                 virt_sum_sq += v * v;
             }
-
             if block == 28 || block == 44 {
                 let rms = (virt_sum_sq / DSP_BLOCK_SIZE as f32).sqrt();
-                assert!(
-                    rms > 0.03,
-                    "Expected audible output RMS at block {block} (bypass={bypass}), got {rms:.5}"
-                );
+                assert!(rms > 0.03, "Expected audible output RMS, got {rms:.5}");
             }
         }
     }

@@ -7,6 +7,18 @@ extern "C" {
 
 typedef struct VoxlabStretch VoxlabStretch;
 
+// Latency mode constants:
+// 0 = Live   (low latency ~42.7 ms at 48 kHz: block=2048, interval=512, split=false)
+// 1 = Studio (maximum spectral smoothness ~100 ms at 48 kHz: presetCheaper split=false)
+VoxlabStretch* voxlab_stretch_create_mode(int channels, float sample_rate, int latency_mode);
+void voxlab_stretch_configure_mode(
+    VoxlabStretch* handle,
+    int channels,
+    float sample_rate,
+    int latency_mode
+);
+
+// Legacy helper kept for compatibility
 VoxlabStretch* voxlab_stretch_create(int channels, float sample_rate, int use_cheaper);
 void voxlab_stretch_destroy(VoxlabStretch* handle);
 void voxlab_stretch_reset(VoxlabStretch* handle);

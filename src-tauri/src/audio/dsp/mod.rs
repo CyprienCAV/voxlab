@@ -1,6 +1,13 @@
 pub mod clean_mic;
+pub mod convolver;
+pub mod effects;
+pub mod harmonizer;
 pub mod pitch_formant;
+pub mod rack;
 pub mod resampler;
+pub mod vocal_trigger;
+
+pub use pitch_formant::LatencyMode;
 
 pub const ENGINE_SAMPLE_RATE: u32 = 48_000;
 pub const DSP_BLOCK_SIZE: usize = 480; // 10 ms at 48 kHz (exact RNNoise frame size)

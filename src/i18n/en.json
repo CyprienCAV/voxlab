@@ -2,20 +2,18 @@
   "app": {
     "name": "VOXLAB",
     "tagline": "RP Audio Studio",
-    "milestoneBadge": "Milestone 2",
+    "milestoneBadge": "Milestone 3",
     "webPreviewBanner": "Web Preview (Windows engine inactive) — Run with Tauri on Windows for the native 48 kHz WASAPI engine."
   },
   "nav": {
-    "voices": "Voices",
-    "studio": "Studio",
+    "voices": "My Voices",
+    "studio": "Voice Lab",
     "catalog": "Catalog",
     "settings": "Settings",
     "feedback": "Feedback",
     "sectionStudio": "Studio Workspace",
     "sectionSystem": "System",
     "milestoneShort": {
-      "m23": "M2/3",
-      "m34": "M3/4",
       "m4": "M4"
     }
   },
@@ -38,43 +36,85 @@
     "engineWeb": "Web Preview"
   },
   "voices": {
-    "title": "Voice Library",
-    "subtitle": "Your installed voice presets, favorites, and quick RP triggers will live here.",
-    "badge": "Scheduled for Milestones 3 & 4",
-    "ctaSettings": "Open Pitch Studio",
-    "searchPlaceholder": "Search a voice, tag, or RP character...",
+    "title": "My Voices",
+    "subtitle": "Activate voices in one click, star favorites, import .voxpack bundles, or paste a VoxCode.",
+    "importVoxpack": "Import .voxpack",
+    "pasteVoxcode": "Paste VoxCode",
+    "newVoice": "New Voice",
+    "searchPlaceholder": "Search a voice, category, or tag...",
     "tabs": {
-      "all": "All Voices",
+      "all": "All",
       "favorites": "Favorites",
       "recent": "Recent"
     },
-    "emptyTitle": "Milestone 2 audio engine ready",
-    "emptyDesc": "The lock-free 48 kHz pipeline (Clean Mic + Signalsmith Pitch & Formants) is live in the Studio tab. The modular DSP rack, presets, and favorites arrive in Milestone 3.",
-    "cards": {
-      "presets": {
-        "title": "Presets & Favorites",
-        "desc": "Organize voices by RP universe, pin favorites, and switch characters with smooth or glitch transitions."
-      },
-      "voxpack": {
-        "title": ".voxpack Import & VoxCode",
-        "desc": "Share and import lightweight voice packs with friends in one click."
-      },
-      "hotkeys": {
-        "title": "Global Hotkeys (Milestone 5)",
-        "desc": "Toggle, Push-to-Voice, OOC Bypass, and 1 kHz censor beep with private headphone cue."
-      }
+    "categories": {
+      "all": "All categories",
+      "utility": "Utility",
+      "radio": "Radio",
+      "character": "Character",
+      "scifi": "Sci-Fi",
+      "custom": "Custom"
+    },
+    "tiers": {
+      "ultra-light": "Ultra-light",
+      "light": "Light",
+      "medium": "Medium",
+      "heavy": "Heavy"
+    },
+    "activeBadge": "Active",
+    "builtInBadge": "Built-in",
+    "glitchBadge": "Glitch",
+    "nodesCount": "{{count}} modules",
+    "emptyFilter": "No voices match your current filters.",
+    "actions": {
+      "edit": "Edit",
+      "duplicate": "Duplicate",
+      "copyVoxcode": "VoxCode",
+      "copiedVoxcode": "Copied!",
+      "exportVoxpack": ".voxpack",
+      "delete": "Delete"
+    },
+    "exportedToast": "Exported archive: {{path}}",
+    "importedToast": "Successfully imported voice: {{name}}",
+    "voxcodeModal": {
+      "title": "Import from VoxCode",
+      "subtitle": "Paste a code starting with VOX1: to preview the DSP chain before importing.",
+      "placeholder": "VOX1:eJyrVkrOSS1OLcpLzE1V...",
+      "previewBtn": "Inspect VoxCode",
+      "importBtn": "Import This Voice",
+      "cancel": "Cancel",
+      "previewHeader": "Voice Preview",
+      "chainLabel": "DSP Chain ({{count}}/12 modules)",
+      "macrosLabel": "Macros ({{count}})",
+      "emptyChain": "No DSP modules (Clean Mic voice only)."
     }
   },
   "studio": {
-    "title": "Custom Pitch Studio",
-    "subtitle": "Lock-free 48 kHz real-time engine — Clean Mic, Signalsmith Stretch Pitch & Formants, and dual routing.",
+    "title": "Voice Lab & DSP Rack",
+    "subtitle": "Lock-free 48 kHz engine — Simple/Expert modes, 13-module DSP Rack, 4s loop tester, and WAV recorder.",
+    "modeSimple": "Simple Mode",
+    "modeExpert": "Expert Mode (Rack)",
+    "activePresetLabel": "Active voice",
+    "presetActions": {
+      "save": "Save",
+      "saveAs": "Save As",
+      "saveAsPlaceholder": "New voice name...",
+      "confirmSaveAs": "Create",
+      "cancel": "Cancel",
+      "reset": "Reset",
+      "copyVoxcode": "Copy VoxCode",
+      "copiedVoxcode": "VoxCode copied!",
+      "exportVoxpack": "Export .voxpack",
+      "savedToast": "Preset \"{{name}}\" saved."
+    },
     "health": {
       "title": "Audio Health",
       "micNode": "Microphone",
       "micDefault": "System Mic",
       "cleanMicNode": "Clean Mic",
       "cleanMicSummary": "{{count}} active stages",
-      "pitchNode": "Pitch & Formants",
+      "rackNode": "DSP Rack",
+      "rackSummary": "{{count}} modules · {{ms}} ms",
       "pitchBypassed": "OOC Bypass active",
       "vbcableNode": "VB-CABLE",
       "vbcableFallback": "Not detected",
@@ -82,6 +122,9 @@
       "latencyLabel": "Latency",
       "xrunsLabel": "Xruns",
       "rateLabel": "48 kHz",
+      "latencyModeLabel": "Latency Mode",
+      "modeLive": "Live (~43 ms)",
+      "modeStudio": "Studio (~100 ms)",
       "statusRunning": "Live",
       "statusBypass": "OOC Bypass",
       "statusStopped": "Stopped",
@@ -93,11 +136,35 @@
       "starting": "Starting...",
       "stopping": "Stopping...",
       "bypassHrp": "OOC Bypass (Normal voice)",
-      "bypassActiveHint": "Pitch & Formants smoothly bypassed",
       "hearMyself": "Hear Myself",
       "monitorVolume": "Headphone volume",
       "masterVolume": "VB-CABLE volume",
-      "nonWindowsNotice": "Real-time WASAPI routing (Mic + VB-CABLE + Headphones) runs natively on Windows 10/11. All settings remain saved."
+      "nonWindowsNotice": "Real-time WASAPI routing (Mic + VB-CABLE + Headphones) runs natively on Windows 10/11. Rack editing, presets, and VoxCode remain fully functional."
+    },
+    "voiceLab": {
+      "loopTitle": "4s Loop Tester",
+      "loopRec": "Record 4s",
+      "loopStopRec": "Stop Rec",
+      "loopPlay": "Play Loop",
+      "loopPause": "Pause",
+      "loopClear": "Clear",
+      "loopMuteVirtual": "Do not send to VB-CABLE while testing",
+      "loopStates": {
+        "idle": "Ready",
+        "recording": "Recording...",
+        "ready": "Loop ready",
+        "playing": "Looping"
+      },
+      "wavTitle": "Quick .wav Recorder",
+      "wavRec": "Rec .wav",
+      "wavStop": "Stop .wav",
+      "wavSaved": "Last file:",
+      "wavIdle": "48 kHz mono 16-bit export in recordings/"
+    },
+    "macros": {
+      "title": "Voice Macro Sliders",
+      "subtitle": "Shape multiple DSP parameters simultaneously in real time.",
+      "empty": "This voice defines no macros. Switch to Expert Mode to tweak individual DSP modules."
     },
     "pitch": {
       "title": "Custom Pitch & Formants",
@@ -108,11 +175,40 @@
       "formantLabel": "Formants (Vocal Timbre)",
       "semitonesUnit": "st",
       "preserveFormants": "Preserve timbre (Linked Formants)",
-      "preserveFormantsDesc": "Automatically compensates for pitch shifts to prevent artificial chipmunk/monster coloration while keeping the Formants slider available for fine sculpting."
+      "preserveFormantsDesc": "Automatically compensates for pitch shifts to preserve natural vocal timbre while keeping Formants available for fine sculpting."
+    },
+    "rack": {
+      "title": "Modular DSP Rack",
+      "subtitle": "Up to 12 serial modules at 48 kHz mono (zero real-time allocations).",
+      "addModule": "Add module...",
+      "addBtn": "Add",
+      "limitReached": "Limit reached (12/12)",
+      "transitionLabel": "Transition",
+      "transitionCrossfade": "Crossfade (80 ms)",
+      "transitionGlitch": "Glitch Burst",
+      "emptyRack": "No active DSP modules: voice passes cleanly after Clean Mic. Add a module above.",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "remove": "Remove",
+      "types": {
+        "pitch_formant": "Pitch & Formants (Signalsmith)",
+        "harmonizer": "Harmonizer (Multi-voice)",
+        "eq_bandpass": "EQ / Bandpass (Radio / Phone)",
+        "saturation": "Saturation / Tube Overdrive",
+        "bitcrusher": "Bitcrusher (Cyborg / Glitch)",
+        "ring_mod": "Ring Modulator (Alien / Abyssal)",
+        "vocoder": "14-Band Vocoder (Robot / Pacifista)",
+        "convolver": "Convolver IR (Space / Speaker)",
+        "reverb": "Reverb (Schroeder / Freeverb)",
+        "echo": "Echo / Delay (up to 1000 ms)",
+        "modulation": "Modulation (Chorus / Flanger / Tremolo)",
+        "pitch_quantizer": "Pitch Quantizer (Scale / Monotone)",
+        "vocal_trigger": "Vocal Trigger (Squelch / Static)"
+      }
     },
     "cleanMic": {
       "title": "Clean Mic",
-      "subtitle": "480-sample (10 ms) vocal cleanup chain executed before Pitch & Formants.",
+      "subtitle": "480-sample (10 ms) vocal cleanup chain executed before the DSP Rack.",
       "savedForMic": "Profile saved for: {{mic}}",
       "inputGain": "Input Gain",
       "hpf": {

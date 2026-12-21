@@ -1,6 +1,7 @@
 use crate::audio::dsp::clean_mic::CleanMicParams;
 use crate::audio::dsp::pitch_formant::{
-    FORMANT_MAX_SEMITONES, FORMANT_MIN_SEMITONES, PITCH_MAX_SEMITONES, PITCH_MIN_SEMITONES,
+    LatencyMode, FORMANT_MAX_SEMITONES, FORMANT_MIN_SEMITONES, PITCH_MAX_SEMITONES,
+    PITCH_MIN_SEMITONES,
 };
 use directories::BaseDirs;
 use serde::{Deserialize, Serialize};
@@ -39,6 +40,11 @@ pub struct AppConfig {
     pub preserve_formants: bool,
     pub master_volume: f32,
     pub monitor_volume: f32,
+    // Milestone 3 additions (backwards-compatible via #[serde(default)])
+    pub latency_mode: LatencyMode,
+    pub active_preset_id: String,
+    pub favorite_preset_ids: Vec<String>,
+    pub recent_preset_ids: Vec<String>,
 }
 
 impl Default for AppConfig {
@@ -58,6 +64,10 @@ impl Default for AppConfig {
             preserve_formants: true,
             master_volume: 1.0,
             monitor_volume: 0.8,
+            latency_mode: LatencyMode::Live,
+            active_preset_id: "original".to_string(),
+            favorite_preset_ids: vec!["escargophone".to_string(), "demon-boss".to_string()],
+            recent_preset_ids: vec!["original".to_string()],
         }
     }
 }
@@ -95,6 +105,9 @@ impl AppConfig {
         } else {
             0.8
         };
+        if self.active_preset_id.trim().is_empty() {
+            self.active_preset_id = "original".to_string();
+        }
         for profile in self.mic_profiles.values_mut() {
             *profile = profile.sanitized();
         }
@@ -132,6 +145,18 @@ impl ConfigState {
             storage_dir,
             config_path,
         }
+    }
+
+    pub fn presets_dir(&self) -> PathBuf {
+        self.storage_dir.join("presets")
+    }
+
+    pub fn recordings_dir(&self) -> PathBuf {
+        self.storage_dir.join("recordings")
+    }
+
+    pub fn exports_dir(&self) -> PathBuf {
+        self.storage_dir.join("exports")
     }
 
     pub fn snapshot(&self) -> Result<AppConfig, String> {
@@ -180,7 +205,10 @@ impl ConfigState {
         Ok(clean)
     }
 
-    pub fn update_and_persist<F: FnOnce(&mut AppConfig)>(&self, mutate: F) -> Result<AppConfig, String> {
+    pub fn update_and_persist<F: FnOnce(&mut AppConfig)>(
+        &self,
+        mutate: F,
+    ) -> Result<AppConfig, String> {
         let mut guard = self
             .config
             .write()
@@ -193,9 +221,6 @@ impl ConfigState {
     }
 }
 
-/// Detects `portable.flag` next to the current executable.
-/// - If present: `./data/` relative to the executable directory.
-/// - Otherwise: `%APPDATA%\VoxLab` on Windows (`~/.config/VoxLab` on Linux).
 fn resolve_storage_location() -> (bool, PathBuf) {
     if let Ok(exe_path) = std::env::current_exe() {
         if let Some(exe_dir) = exe_path.parent() {
@@ -275,7 +300,6 @@ pub fn save_config(
         *guard = sanitized.clone();
     }
 
-    // Keep system tray menu labels & telemetry refresh rate synchronized immediately.
     let _ = crate::update_tray_language(&app, &sanitized.language);
     engine.set_telemetry_refresh_hz(if sanitized.potato_mode { 10 } else { 30 });
 
