@@ -2,7 +2,7 @@
 //!
 //! Run from the repository root:
 //! ```bash
-//! cargo run --manifest-path src-tauri/Cargo.toml --bin generate_launch_catalog -- --output /tmp/voxlab-catalog-dist
+//! cargo run --manifest-path tools/generate_launch_catalog/Cargo.toml -- --output /tmp/voxlab-catalog-dist
 //! ```
 //!
 //! Every generated `.voxpack` is immediately re-verified (SHA-256, ZIP security audit,
@@ -22,11 +22,7 @@ use voxlab_lib::packs::catalog::{
 
 fn parse_args() -> (PathBuf, PathBuf, Option<String>) {
     let args: Vec<String> = env::args().collect();
-    let default_sources = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("tools")
-        .join("generate_launch_catalog")
-        .join("voices.json");
+    let default_sources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("voices.json");
     let mut sources_path = default_sources;
     let mut output_dir = env::temp_dir().join("voxlab-launch-catalog");
     let mut base_url_override = None;

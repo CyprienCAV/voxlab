@@ -18,6 +18,7 @@ export function QuickStartCard() {
   const setDismissed = useAppStore((s) => s.setQuickStartDismissed);
   const setSteamDone = useAppStore((s) => s.setQuickStartSteamDone);
   const setActivePage = useAppStore((s) => s.setActivePage);
+  const openVbCableModal = useAppStore((s) => s.openVbCableModal);
 
   const inputDevices = devices.filter((d) => d.direction === 'input');
   const activeMic =
@@ -132,8 +133,9 @@ export function QuickStartCard() {
 
           {!step2Done && (
             <button
+              id="quick-start-vbcable-btn"
               type="button"
-              onClick={() => setActivePage('settings')}
+              onClick={() => openVbCableModal()}
               className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-secondary)] hover:opacity-90"
             >
               <Cable className="h-3 w-3" />

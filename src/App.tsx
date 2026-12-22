@@ -3,6 +3,7 @@ import { AnimatedBackground } from './components/AnimatedBackground';
 import { LiveHearBadge } from './components/LiveHearBadge';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
+import { VbCableOnboardingModal } from './components/VbCableOnboardingModal';
 import { WebPreviewBanner } from './components/WebPreviewBanner';
 import { CatalogPage } from './pages/CatalogPage';
 import { CompactWindow } from './pages/CompactWindow';
@@ -52,6 +53,7 @@ export function App() {
       </div>
 
       <StatusBar />
+      <VbCableOnboardingModal />
     </div>
   );
 }

@@ -1,0 +1,12 @@
+[package]
+name = "generate_launch_catalog"
+version = "1.0.0"
+description = "Reproducible CLI generator for VOXLAB launch .voxpack bundles & catalog.json"
+authors = ["CyprienCAV"]
+license = "MIT"
+edition = "2021"
+publish = false
+
+[dependencies]
+voxlab = { path = "../../src-tauri" }
+serde_json = "1"

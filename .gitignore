@@ -12,6 +12,8 @@ dist-ssr/
 # Rust / Tauri
 src-tauri/target/
 src-tauri/gen/schemas/
+tools/generate_launch_catalog/target/
+tools/generate_launch_catalog/Cargo.lock
 
 # VOXLAB runtime & user artifacts
 data/

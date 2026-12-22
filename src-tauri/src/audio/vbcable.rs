@@ -86,19 +86,15 @@ pub fn get_vbcable_status() -> Result<VbCableStatus, String> {
     get_vbcable_status_internal()
 }
 
+/// Opens the official VB-Audio VB-CABLE download page in the user's default browser.
+/// Note: `winget` is intentionally not used because `winget search VB-Audio` only publishes
+/// Voicemeeter variants and no VB-CABLE package.
 #[tauri::command]
-pub fn install_vbcable(app: AppHandle, method: Option<String>) -> Result<String, String> {
-    let selected = method.unwrap_or_else(|| "winget".to_string());
-    match selected.as_str() {
-        "website" => {
-            app.opener()
-                .open_url(VBCABLE_WEBSITE_URL, None::<&str>)
-                .map_err(|e| format!("Impossible d'ouvrir {VBCABLE_WEBSITE_URL} : {e}"))?;
-            Ok("Page officielle VB-CABLE ouverte dans votre navigateur.".to_string())
-        }
-        "winget" => platform::launch_winget_install(),
-        other => Err(format!("Méthode d'installation inconnue : {other}")),
-    }
+pub fn install_vbcable(app: AppHandle) -> Result<String, String> {
+    app.opener()
+        .open_url(VBCABLE_WEBSITE_URL, None::<&str>)
+        .map_err(|e| format!("Impossible d'ouvrir {VBCABLE_WEBSITE_URL} : {e}"))?;
+    Ok("Page officielle VB-CABLE (vb-audio.com/Cable) ouverte dans votre navigateur.".to_string())
 }
 
 #[tauri::command]
@@ -125,7 +121,6 @@ mod platform {
         VOXLAB_CAPTURE_NAME, VOXLAB_RENDER_NAME,
     };
     use crate::audio::devices::platform::ComGuard;
-    use std::process::Command;
     use windows::core::{HSTRING, PCWSTR, PROPVARIANT};
     use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_DeviceDesc;
     use windows::Win32::Foundation::{
@@ -148,22 +143,6 @@ mod platform {
     enum RenameFailure {
         AccessDenied,
         Other(String),
-    }
-
-    pub fn launch_winget_install() -> Result<String, String> {
-        Command::new("cmd.exe")
-            .args([
-                "/C",
-                "start",
-                "VOXLAB - Installation VB-CABLE",
-                "cmd.exe",
-                "/K",
-                "winget install --id VB-Audio.Cable -e --accept-source-agreements --accept-package-agreements",
-            ])
-            .spawn()
-            .map_err(|e| format!("Impossible de lancer le terminal winget : {e}"))?;
-
-        Ok("Terminal winget ouvert pour installer VB-Audio Virtual Cable.".to_string())
     }
 
     fn apply_endpoint_renames(targets: &[(String, String)]) -> Result<(), RenameFailure> {
@@ -342,10 +321,6 @@ mod platform {
 
 #[cfg(not(target_os = "windows"))]
 mod platform {
-    pub fn launch_winget_install() -> Result<String, String> {
-        Err("L'installation via winget est uniquement disponible sur Windows 10/11.".to_string())
-    }
-
     pub fn rename_vbcable_endpoints(
         _capture_target_name: &str,
         _render_target_name: &str,
