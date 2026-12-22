@@ -15,6 +15,41 @@ pub const BACKUP_SCHEMA_VERSION: u32 = 1;
 pub const BACKUP_MAX_COMPRESSED_BYTES: usize = 50 * 1024 * 1024; // 50 MiB
 pub const BACKUP_MAX_UNCOMPRESSED_BYTES: u64 = 120 * 1024 * 1024; // 120 MiB
 
+const ALLOWED_PRESET_ASSET_EXTENSIONS: &[&str] = &["wav", "ogg", "png", "jpg", "webp"];
+
+fn is_safe_preset_dir_id(id: &str) -> bool {
+    !id.is_empty() && !id.starts_with('.') && crate::packs::sanitize_preset_id(id) == id
+}
+
+fn is_safe_single_filename(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.contains("..")
+        && !name.contains(':')
+        && !name.contains('\0')
+}
+
+fn is_safe_asset_file_name(name: &str) -> bool {
+    if !is_safe_single_filename(name) {
+        return false;
+    }
+    Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|ext| ALLOWED_PRESET_ASSET_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
+fn is_safe_soundboard_audio_name(name: &str) -> bool {
+    if !is_safe_single_filename(name) {
+        return false;
+    }
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".wav") || lower.ends_with(".mp3") || lower.ends_with(".ogg")
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupManifest {
@@ -68,12 +103,15 @@ pub fn validate_backup_zip_path(entry_name: &str) -> Result<Vec<&str>, String> {
 
     let allowed = match parts.as_slice() {
         ["backup_manifest.json"] | ["config.json"] | ["soundboard.json"] => true,
-        ["presets", file] if file.ends_with(".json") => true,
-        ["presets", _preset_id, "assets", _asset_file] => true,
-        ["soundboard", file] => {
-            let lower = file.to_ascii_lowercase();
-            lower.ends_with(".wav") || lower.ends_with(".mp3") || lower.ends_with(".ogg")
+        ["presets", preset_id, "preset.json"] if is_safe_preset_dir_id(preset_id) => true,
+        ["presets", preset_id, "assets", asset_file]
+            if is_safe_preset_dir_id(preset_id) && is_safe_asset_file_name(asset_file) =>
+        {
+            true
         }
+        // Backwards-compatibility on import for legacy flat preset backups (`presets/<id>.json`)
+        ["presets", file] if is_safe_single_filename(file) && file.ends_with(".json") => true,
+        ["soundboard", file] if is_safe_soundboard_audio_name(file) => true,
         _ => false,
     };
 
@@ -130,43 +168,62 @@ pub fn build_backup_zip_bytes(storage_dir: &Path) -> Result<(Vec<u8>, usize, usi
             }
         }
 
-        // Local user presets + their optional custom assets
+        // Local user presets (`presets/<id>/preset.json`) + optional custom assets (`presets/<id>/assets/*`)
         let presets_dir = storage_dir.join("presets");
         if presets_dir.is_dir() {
             if let Ok(entries) = fs::read_dir(&presets_dir) {
-                for entry in entries.flatten() {
+                let mut dirs: Vec<_> = entries.flatten().collect();
+                dirs.sort_by_key(|e| e.file_name());
+
+                for entry in dirs {
                     let path = entry.path();
-                    if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("json") {
-                        if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                            if let Ok(bytes) = fs::read(&path) {
-                                zip.start_file(format!("presets/{name}"), options)
-                                    .map_err(|e| format!("Erreur ZIP preset : {e}"))?;
-                                zip.write_all(&bytes)
-                                    .map_err(|e| format!("Erreur écriture ZIP preset : {e}"))?;
-                                presets_count += 1;
-                            }
-                        }
-                    } else if path.is_dir() {
-                        if let Some(preset_id) = path.file_name().and_then(|n| n.to_str()) {
-                            let assets_dir = path.join("assets");
-                            if assets_dir.is_dir() {
-                                if let Ok(assets) = fs::read_dir(&assets_dir) {
-                                    for a in assets.flatten() {
-                                        let ap = a.path();
-                                        if ap.is_file() {
-                                            if let Some(aname) = ap.file_name().and_then(|n| n.to_str()) {
-                                                if let Ok(bytes) = fs::read(&ap) {
-                                                    zip.start_file(
-                                                        format!("presets/{preset_id}/assets/{aname}"),
-                                                        options,
-                                                    )
-                                                    .map_err(|e| format!("Erreur ZIP asset : {e}"))?;
-                                                    zip.write_all(&bytes)
-                                                        .map_err(|e| format!("Erreur écriture ZIP asset : {e}"))?;
-                                                }
-                                            }
-                                        }
-                                    }
+                    if !path.is_dir() {
+                        continue;
+                    }
+                    let Some(preset_id) = path.file_name().and_then(|n| n.to_str()) else {
+                        continue;
+                    };
+                    // Safely ignore hidden/staging folders (e.g. `.staging-*`) or invalid IDs / `..`
+                    if !is_safe_preset_dir_id(preset_id) {
+                        continue;
+                    }
+
+                    let preset_file = path.join("preset.json");
+                    if !preset_file.is_file() {
+                        continue;
+                    }
+                    if let Ok(bytes) = fs::read(&preset_file) {
+                        zip.start_file(format!("presets/{preset_id}/preset.json"), options)
+                            .map_err(|e| format!("Erreur ZIP preset : {e}"))?;
+                        zip.write_all(&bytes)
+                            .map_err(|e| format!("Erreur écriture ZIP preset : {e}"))?;
+                        presets_count += 1;
+                    }
+
+                    let assets_dir = path.join("assets");
+                    if assets_dir.is_dir() {
+                        if let Ok(assets) = fs::read_dir(&assets_dir) {
+                            let mut asset_entries: Vec<_> = assets.flatten().collect();
+                            asset_entries.sort_by_key(|e| e.file_name());
+                            for a in asset_entries {
+                                let ap = a.path();
+                                if !ap.is_file() {
+                                    continue;
+                                }
+                                let Some(aname) = ap.file_name().and_then(|n| n.to_str()) else {
+                                    continue;
+                                };
+                                if !is_safe_asset_file_name(aname) {
+                                    continue;
+                                }
+                                if let Ok(bytes) = fs::read(&ap) {
+                                    zip.start_file(
+                                        format!("presets/{preset_id}/assets/{aname}"),
+                                        options,
+                                    )
+                                    .map_err(|e| format!("Erreur ZIP asset : {e}"))?;
+                                    zip.write_all(&bytes)
+                                        .map_err(|e| format!("Erreur écriture ZIP asset : {e}"))?;
                                 }
                             }
                         }
@@ -179,21 +236,25 @@ pub fn build_backup_zip_bytes(storage_dir: &Path) -> Result<(Vec<u8>, usize, usi
         let sb_dir = storage_dir.join("soundboard");
         if sb_dir.is_dir() {
             if let Ok(entries) = fs::read_dir(&sb_dir) {
-                for entry in entries.flatten() {
+                let mut sb_entries: Vec<_> = entries.flatten().collect();
+                sb_entries.sort_by_key(|e| e.file_name());
+                for entry in sb_entries {
                     let path = entry.path();
-                    if path.is_file() {
-                        if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                            let lower = name.to_ascii_lowercase();
-                            if lower.ends_with(".wav") || lower.ends_with(".mp3") || lower.ends_with(".ogg") {
-                                if let Ok(bytes) = fs::read(&path) {
-                                    zip.start_file(format!("soundboard/{name}"), options)
-                                        .map_err(|e| format!("Erreur ZIP soundboard : {e}"))?;
-                                    zip.write_all(&bytes)
-                                        .map_err(|e| format!("Erreur écriture ZIP soundboard : {e}"))?;
-                                    soundboard_files_count += 1;
-                                }
-                            }
-                        }
+                    if !path.is_file() {
+                        continue;
+                    }
+                    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                        continue;
+                    };
+                    if !is_safe_soundboard_audio_name(name) {
+                        continue;
+                    }
+                    if let Ok(bytes) = fs::read(&path) {
+                        zip.start_file(format!("soundboard/{name}"), options)
+                            .map_err(|e| format!("Erreur ZIP soundboard : {e}"))?;
+                        zip.write_all(&bytes)
+                            .map_err(|e| format!("Erreur écriture ZIP soundboard : {e}"))?;
+                        soundboard_files_count += 1;
                     }
                 }
             }
@@ -234,15 +295,19 @@ pub fn restore_backup_zip_bytes(
         let name = entry.name().to_string();
         let _parts = validate_backup_zip_path(&name)?;
 
-        total_uncompressed = total_uncompressed.saturating_add(entry.size());
+        let remaining = BACKUP_MAX_UNCOMPRESSED_BYTES.saturating_sub(total_uncompressed);
+        let mut buf = Vec::with_capacity(entry.size().min(4 * 1024 * 1024) as usize);
+        entry
+            .by_ref()
+            .take(remaining.saturating_add(1))
+            .read_to_end(&mut buf)
+            .map_err(|e| format!("Erreur de lecture de « {name} » : {e}"))?;
+
+        total_uncompressed = total_uncompressed.saturating_add(buf.len() as u64);
         if total_uncompressed > BACKUP_MAX_UNCOMPRESSED_BYTES {
             return Err("Archive de sauvegarde rejetée : taille décompressée excessive (> 120 Mo).".to_string());
         }
 
-        let mut buf = Vec::with_capacity(entry.size().min(4 * 1024 * 1024) as usize);
-        entry
-            .read_to_end(&mut buf)
-            .map_err(|e| format!("Erreur de lecture de « {name} » : {e}"))?;
         staged_files.insert(name, buf);
     }
 
@@ -253,7 +318,7 @@ pub fn restore_backup_zip_bytes(
         );
     }
 
-    // Validate JSON payloads before writing anything to disk
+    // Validate ALL JSON payloads in memory before writing anything to disk
     let parsed_config: Option<AppConfig> = if let Some(raw) = staged_files.get("config.json") {
         let cfg: AppConfig = serde_json::from_slice(raw)
             .map_err(|e| format!("config.json invalide dans la sauvegarde : {e}"))?;
@@ -262,13 +327,42 @@ pub fn restore_backup_zip_bytes(
         None
     };
 
-    let mut validated_presets: Vec<(String, VoicePreset)> = Vec::new();
-    for (name, raw) in &staged_files {
-        if name.starts_with("presets/") && name.ends_with(".json") && name.matches('/').count() == 1 {
+    let parsed_soundboard: Option<crate::audio::soundboard::SoundboardStoreFile> =
+        if let Some(raw) = staged_files.get("soundboard.json") {
+            let parsed: crate::audio::soundboard::SoundboardStoreFile =
+                serde_json::from_slice(raw)
+                    .map_err(|e| format!("soundboard.json invalide dans la sauvegarde : {e}"))?;
+            Some(crate::audio::soundboard::SoundboardStoreFile {
+                schema_version: parsed.schema_version,
+                settings: parsed.settings.sanitized(),
+                pads: parsed
+                    .pads
+                    .into_iter()
+                    .map(crate::audio::soundboard::SoundboardPad::sanitized)
+                    .collect(),
+            })
+        } else {
+            None
+        };
+
+    // Support canonical `presets/<id>/preset.json` (plus legacy flat `presets/<id>.json` migrated on restore)
+    let mut validated_presets: HashMap<String, VoicePreset> = HashMap::new();
+    let mut staged_keys: Vec<&String> = staged_files.keys().collect();
+    staged_keys.sort();
+    for name in staged_keys {
+        let parts: Vec<&str> = name.split('/').filter(|s| !s.is_empty()).collect();
+        let is_canonical =
+            matches!(parts.as_slice(), ["presets", id, "preset.json"] if is_safe_preset_dir_id(id));
+        let is_legacy_flat = matches!(parts.as_slice(), ["presets", file] if file.ends_with(".json"));
+
+        if is_canonical || is_legacy_flat {
+            let raw = &staged_files[name];
             let preset: VoicePreset = serde_json::from_slice(raw)
                 .map_err(|e| format!("Preset invalide « {name} » : {e}"))?;
             let clean = preset.sanitized()?;
-            validated_presets.push((name.clone(), clean));
+            if is_canonical || !validated_presets.contains_key(&clean.id) {
+                validated_presets.insert(clean.id.clone(), clean);
+            }
         }
     }
 
@@ -286,20 +380,8 @@ pub fn restore_backup_zip_bytes(
     }
 
     let mut restored_soundboard = false;
-    if let Some(raw) = staged_files.get("soundboard.json") {
-        // Validate structure cleanly
-        let parsed: crate::audio::soundboard::SoundboardStoreFile = serde_json::from_slice(raw)
-            .map_err(|e| format!("soundboard.json invalide dans la sauvegarde : {e}"))?;
-        let clean = crate::audio::soundboard::SoundboardStoreFile {
-            schema_version: parsed.schema_version,
-            settings: parsed.settings.sanitized(),
-            pads: parsed
-                .pads
-                .into_iter()
-                .map(crate::audio::soundboard::SoundboardPad::sanitized)
-                .collect(),
-        };
-        let json = serde_json::to_string_pretty(&clean)
+    if let Some(clean_sb) = parsed_soundboard {
+        let json = serde_json::to_string_pretty(&clean_sb)
             .map_err(|e| format!("Erreur sérialisation soundboard.json : {e}"))?;
         fs::write(storage_dir.join("soundboard.json"), json)
             .map_err(|e| format!("Impossible d'écrire soundboard.json : {e}"))?;
@@ -312,31 +394,31 @@ pub fn restore_backup_zip_bytes(
             .map_err(|e| format!("Impossible de créer presets/ : {e}"))?;
     }
     let mut restored_presets = 0usize;
-    for (_, preset) in validated_presets {
-        let out_path = presets_dir.join(format!("{}.json", preset.id));
-        let json = serde_json::to_string_pretty(&preset)
-            .map_err(|e| format!("Erreur sérialisation preset : {e}"))?;
-        fs::write(out_path, json)
-            .map_err(|e| format!("Impossible d'écrire le preset : {e}"))?;
-        restored_presets += 1;
+    let mut preset_ids: Vec<String> = validated_presets.keys().cloned().collect();
+    preset_ids.sort();
+    for pid in preset_ids {
+        if let Some(preset) = validated_presets.get(&pid) {
+            crate::packs::write_preset_disk(&presets_dir, preset)?;
+            restored_presets += 1;
+        }
     }
 
-    // Restore preset assets & soundboard audio clips
+    // Restore preset assets (`presets/<id>/assets/*`) & soundboard audio clips (`soundboard/*`)
     let mut restored_audio_files = 0usize;
     for (name, raw) in &staged_files {
-        let parts: Vec<&str> = name.split('/').collect();
-        if parts.len() == 4 && parts[0] == "presets" && parts[2] == "assets" {
-            let dir = presets_dir.join(parts[1]).join("assets");
+        let parts: Vec<&str> = name.split('/').filter(|s| !s.is_empty()).collect();
+        if let ["presets", preset_id, "assets", asset_file] = parts.as_slice() {
+            let dir = presets_dir.join(preset_id).join("assets");
             fs::create_dir_all(&dir)
                 .map_err(|e| format!("Impossible de créer le dossier assets/ : {e}"))?;
-            fs::write(dir.join(parts[3]), raw)
-                .map_err(|e| format!("Impossible d'écrire l'asset « {} » : {e}", parts[3]))?;
-        } else if parts.len() == 2 && parts[0] == "soundboard" {
+            fs::write(dir.join(asset_file), raw)
+                .map_err(|e| format!("Impossible d'écrire l'asset « {asset_file} » : {e}"))?;
+        } else if let ["soundboard", audio_file] = parts.as_slice() {
             let dir = storage_dir.join("soundboard");
             fs::create_dir_all(&dir)
                 .map_err(|e| format!("Impossible de créer soundboard/ : {e}"))?;
-            fs::write(dir.join(parts[1]), raw)
-                .map_err(|e| format!("Impossible d'écrire « {} » : {e}", parts[1]))?;
+            fs::write(dir.join(audio_file), raw)
+                .map_err(|e| format!("Impossible d'écrire « {audio_file} » : {e}"))?;
             restored_audio_files += 1;
         }
     }
@@ -410,6 +492,9 @@ pub fn import_full_backup(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::soundboard::{
+        SoundPlayMode, SoundboardPad, SoundboardSettings, SoundboardStoreFile,
+    };
 
     #[test]
     fn backup_export_import_roundtrip_and_zip_slip_rejection() {
@@ -425,51 +510,156 @@ mod tests {
         fs::create_dir_all(src_dir.join("presets")).unwrap();
         fs::create_dir_all(src_dir.join("soundboard")).unwrap();
 
+        // 1. Write custom AppConfig
         let mut cfg = AppConfig::default();
         cfg.theme = "obsidian-amber".to_string();
+        cfg.language = "en".to_string();
         cfg.hotkeys.enabled = true;
+        cfg.active_preset_id = "capitaine-custom".to_string();
         fs::write(
             src_dir.join("config.json"),
             serde_json::to_string_pretty(&cfg).unwrap(),
         )
         .unwrap();
 
-        let preset = crate::packs::builtin_presets().remove(1);
+        // 2. Write custom local voice preset via canonical `presets/<id>/preset.json` + associated asset
+        let mut custom_preset = crate::packs::builtin_presets().remove(1);
+        custom_preset.id = "capitaine-custom".to_string();
+        custom_preset.name = "Capitaine Custom".to_string();
+        custom_preset.built_in = false;
+        custom_preset.source = crate::packs::PresetSource::Local;
+        crate::packs::write_preset_disk(&src_dir.join("presets"), &custom_preset).unwrap();
+
+        let custom_ir_bytes = b"RIFF_FAKE_IR_PAYLOAD_48K".to_vec();
+        let src_asset_dir = src_dir.join("presets").join("capitaine-custom").join("assets");
+        fs::create_dir_all(&src_asset_dir).unwrap();
+        fs::write(src_asset_dir.join("cabine_ir.wav"), &custom_ir_bytes).unwrap();
+
+        // Hidden staging dir & invalid files in presets/ MUST be safely ignored on export
+        let staging_dir = src_dir.join("presets").join(".staging-tmp");
+        fs::create_dir_all(&staging_dir).unwrap();
+        fs::write(staging_dir.join("preset.json"), b"{}").unwrap();
+
+        // 3. Write custom soundboard.json + custom audio clip
+        let mut sb_settings = SoundboardSettings::default();
+        sb_settings.master_volume = 0.72;
+        sb_settings.duck_amount_db = -14.0;
+        let sb_store = SoundboardStoreFile {
+            schema_version: 1,
+            settings: sb_settings,
+            pads: vec![SoundboardPad {
+                id: "corne-custom".to_string(),
+                name: "Corne Custom".to_string(),
+                color: "#d8b88c".to_string(),
+                icon: "megaphone".to_string(),
+                category: "rp".to_string(),
+                page: "RP / Pirate".to_string(),
+                volume: 0.9,
+                play_mode: SoundPlayMode::Once,
+                hotkey: Some("Ctrl+Alt+F9".to_string()),
+                auto_normalize: true,
+                duck_mic: true,
+                favorite: true,
+                built_in: false,
+                builtin_kind: None,
+                file_name: Some("corne-custom.wav".to_string()),
+                duration_sec: 1.5,
+            }],
+        };
         fs::write(
-            src_dir.join("presets").join("custom-radio.json"),
-            serde_json::to_string_pretty(&preset).unwrap(),
+            src_dir.join("soundboard.json"),
+            serde_json::to_string_pretty(&sb_store).unwrap(),
         )
         .unwrap();
+        let sb_clip_bytes = b"RIFF_CUSTOM_SOUNDBOARD_CLIP".to_vec();
+        fs::write(src_dir.join("soundboard").join("corne-custom.wav"), &sb_clip_bytes).unwrap();
 
-        let (zip_bytes, presets_count, _) = build_backup_zip_bytes(&src_dir).expect("export backup");
+        // 4. Export backup ZIP & inspect canonical archive layout
+        let (zip_bytes, presets_count, sb_files_count) =
+            build_backup_zip_bytes(&src_dir).expect("export backup");
         assert_eq!(presets_count, 1);
+        assert_eq!(sb_files_count, 1);
 
+        {
+            let mut zf = ZipArchive::new(Cursor::new(&zip_bytes)).unwrap();
+            let names: Vec<String> = (0..zf.len())
+                .map(|i| zf.by_index(i).unwrap().name().to_string())
+                .collect();
+            assert!(names.contains(&"presets/capitaine-custom/preset.json".to_string()));
+            assert!(names.contains(&"presets/capitaine-custom/assets/cabine_ir.wav".to_string()));
+            assert!(names.contains(&"config.json".to_string()));
+            assert!(names.contains(&"soundboard.json".to_string()));
+            assert!(names.contains(&"soundboard/corne-custom.wav".to_string()));
+            assert!(!names.iter().any(|n| n.contains(".staging-tmp")));
+        }
+
+        // 5. Restore backup ZIP into clean folder & verify exact parity via packs loader
         let restored = restore_backup_zip_bytes(&dst_dir, &zip_bytes).expect("restore backup");
         assert!(restored.restored_config);
+        assert!(restored.restored_soundboard);
         assert_eq!(restored.restored_presets, 1);
+        assert_eq!(restored.restored_audio_files, 1);
+
         let restored_cfg: AppConfig =
             serde_json::from_str(&fs::read_to_string(dst_dir.join("config.json")).unwrap())
                 .unwrap();
         assert_eq!(restored_cfg.theme, "obsidian-amber");
+        assert_eq!(restored_cfg.language, "en");
         assert!(restored_cfg.hotkeys.enabled);
+        assert_eq!(restored_cfg.active_preset_id, "capitaine-custom");
 
-        // Build malicious ZIP with "../evil.txt" -> MUST be rejected before writing anything
-        let mut bad_cur = Cursor::new(Vec::<u8>::new());
-        {
-            let mut z = ZipWriter::new(&mut bad_cur);
-            let opts = SimpleFileOptions::default();
-            z.start_file("config.json", opts).unwrap();
-            z.write_all(b"{}").unwrap();
-            z.start_file("../evil.txt", opts).unwrap();
-            z.write_all(b"pwned").unwrap();
-            z.finish().unwrap();
+        // Must be directly loadable by `packs::load_preset_by_id` at `presets/<id>/preset.json`
+        let restored_preset =
+            crate::packs::load_preset_by_id(&dst_dir.join("presets"), "capitaine-custom")
+                .expect("restored custom preset must load via preset_json_path");
+        assert_eq!(restored_preset, custom_preset.sanitized().unwrap());
+        assert_eq!(
+            fs::read(
+                dst_dir
+                    .join("presets")
+                    .join("capitaine-custom")
+                    .join("assets")
+                    .join("cabine_ir.wav")
+            )
+            .unwrap(),
+            custom_ir_bytes
+        );
+
+        let restored_sb: SoundboardStoreFile =
+            serde_json::from_str(&fs::read_to_string(dst_dir.join("soundboard.json")).unwrap())
+                .unwrap();
+        assert!((restored_sb.settings.master_volume - 0.72).abs() < 1e-4);
+        assert!((restored_sb.settings.duck_amount_db - (-14.0)).abs() < 1e-4);
+        assert_eq!(restored_sb.pads.len(), 1);
+        assert_eq!(restored_sb.pads[0].id, "corne-custom");
+        assert_eq!(restored_sb.pads[0].hotkey.as_deref(), Some("Ctrl+Alt+F9"));
+        assert_eq!(
+            fs::read(dst_dir.join("soundboard").join("corne-custom.wav")).unwrap(),
+            sb_clip_bytes
+        );
+
+        // 6. Malicious ZIPs with "../evil.txt" or "presets/../evil/preset.json" MUST be rejected atomically
+        for evil_entry in ["../evil.txt", "presets/../evil/preset.json"] {
+            let mut bad_cur = Cursor::new(Vec::<u8>::new());
+            {
+                let mut z = ZipWriter::new(&mut bad_cur);
+                let opts = SimpleFileOptions::default();
+                z.start_file("config.json", opts).unwrap();
+                z.write_all(b"{}").unwrap();
+                z.start_file(evil_entry, opts).unwrap();
+                z.write_all(b"pwned").unwrap();
+                z.finish().unwrap();
+            }
+            let evil_dir = tmp.join("evil-dst");
+            let err = restore_backup_zip_bytes(&evil_dir, &bad_cur.into_inner())
+                .expect_err("Expected Zip Slip rejection");
+            assert!(
+                err.contains("..") || err.contains("path traversal") || err.contains("rejet"),
+                "Unexpected error for {evil_entry}: {err}"
+            );
+            assert!(!tmp.join("evil.txt").exists());
+            assert!(!evil_dir.join("config.json").exists());
         }
-        let evil_dir = tmp.join("evil-dst");
-        let err = restore_backup_zip_bytes(&evil_dir, &bad_cur.into_inner())
-            .expect_err("Expected Zip Slip rejection");
-        assert!(err.contains("..") || err.contains("path traversal") || err.contains("rejet"));
-        assert!(!tmp.join("evil.txt").exists());
-        assert!(!evil_dir.join("config.json").exists());
 
         let _ = fs::remove_dir_all(&tmp);
     }
