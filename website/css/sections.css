@@ -393,10 +393,6 @@
   flex-wrap: wrap;
 }
 
-.release-console__portable {
-  color: var(--text-secondary);
-}
-
 /* Post-Download 2-Step Box */
 .post-download-box {
   margin-top: 1.15rem;

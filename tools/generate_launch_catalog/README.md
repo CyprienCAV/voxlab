@@ -9,7 +9,7 @@ Chaque voix repose exclusivement sur les 13 modules DSP et les IR / triggers pro
 Depuis la racine du dépôt `voxlab` :
 
 ```bash
-cargo run --manifest-path src-tauri/Cargo.toml --bin generate_launch_catalog -- --output /tmp/voxlab-catalog-dist
+cargo run --manifest-path tools/generate_launch_catalog/Cargo.toml -- --output /tmp/voxlab-catalog-dist
 ```
 
 Options disponibles :

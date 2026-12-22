@@ -46,7 +46,6 @@ export const DICTIONARY = {
       publishedOn: 'Publiée le',
       sizeUnit: 'Mo',
       ctaInstallExe: 'Installer VOXLAB (.exe)',
-      ctaPortable: 'Version portable (.zip)',
       devBadge: 'v1.0 en préparation',
       devMeta: 'Windows 10 / 11 (64-bit)',
       devDesc:
@@ -235,8 +234,8 @@ export const DICTIONARY = {
       steps: {
         s1: {
           title: 'Installer VOXLAB',
-          desc: 'Lance l’installateur Windows (.exe) ou décompresse la version portable (.zip) dans le dossier de ton choix.',
-          code: 'VOXLAB-Setup.exe · ou Portable .zip',
+          desc: 'Lance l’installateur Windows (.exe) — rapide, léger et sans compte requis.',
+          code: 'VOXLAB-Setup.exe',
         },
         s2: {
           title: 'Activer VB-CABLE via l’assistant',
@@ -478,7 +477,6 @@ export const DICTIONARY = {
       publishedOn: 'Released on',
       sizeUnit: 'MB',
       ctaInstallExe: 'Install VOXLAB (.exe)',
-      ctaPortable: 'Portable version (.zip)',
       devBadge: 'v1.0 in preparation',
       devMeta: 'Windows 10 / 11 (64-bit)',
       devDesc:
@@ -667,8 +665,8 @@ export const DICTIONARY = {
       steps: {
         s1: {
           title: 'Install VOXLAB',
-          desc: 'Run the Windows installer (.exe) or extract the portable archive (.zip) wherever you want.',
-          code: 'VOXLAB-Setup.exe · or Portable .zip',
+          desc: 'Run the Windows installer (.exe) — fast, lightweight, and no account required.',
+          code: 'VOXLAB-Setup.exe',
         },
         s2: {
           title: 'Enable VB-CABLE with the assistant',

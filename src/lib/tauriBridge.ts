@@ -1267,13 +1267,10 @@ export async function getVbCableStatus(): Promise<VbCableStatus> {
   };
 }
 
-export async function installVbCable(method: 'winget' | 'website'): Promise<string> {
-  if (isTauriRuntime()) return invoke<string>('install_vbcable', { method });
-  if (method === 'website') {
-    window.open('https://vb-audio.com/Cable/', '_blank', 'noopener,noreferrer');
-    return 'Page officielle VB-CABLE ouverte dans le navigateur.';
-  }
-  throw new Error("L'installation via winget nécessite l'application Windows native (Tauri).");
+export async function installVbCable(): Promise<string> {
+  if (isTauriRuntime()) return invoke<string>('install_vbcable');
+  window.open('https://vb-audio.com/Cable/', '_blank', 'noopener,noreferrer');
+  return 'Page officielle VB-CABLE (vb-audio.com/Cable) ouverte dans le navigateur.';
 }
 
 export async function renameVbCableToVoxlab(): Promise<VbCableStatus> {

@@ -1,4 +1,4 @@
-name: Release Windows (Installer + Portable + SHA256SUMS)
+name: Release Windows (Installer + SHA256SUMS)
 
 on:
   push:
@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   build-and-release-windows:
-    name: Build Windows NSIS Setup, Portable ZIP & Release
+    name: Build Windows NSIS Setup & Release
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -125,7 +125,7 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Package VOXLAB-Setup.exe, VOXLAB-Portable.zip, latest.json, SHA256SUMS.txt & Release Body
+      - name: Package VOXLAB-Setup.exe, latest.json, SHA256SUMS.txt & Release Body
         shell: pwsh
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
@@ -150,31 +150,7 @@ jobs:
           Copy-Item -Path $installer.FullName -Destination $stableSetup -Force
           Copy-Item -Path $installer.FullName -Destination $versionedSetup -Force
 
-          # 2. Build VOXLAB-Portable.zip (voxlab.exe + portable.flag + MIT & third-party licenses)
-          $exePath = Join-Path $PWD "src-tauri\target\release\voxlab.exe"
-          if (-not (Test-Path $exePath)) {
-            throw "Release binary not found at $exePath"
-          }
-          if (-not (Test-Path "LICENSE")) {
-            throw "LICENSE file missing at repository root"
-          }
-          if (-not (Test-Path "THIRD_PARTY_LICENSES.txt")) {
-            throw "THIRD_PARTY_LICENSES.txt file missing at repository root"
-          }
-
-          $portableStage = Join-Path $PWD "portable-stage"
-          if (Test-Path $portableStage) { Remove-Item -Recurse -Force $portableStage }
-          New-Item -ItemType Directory -Force -Path $portableStage | Out-Null
-
-          Copy-Item -Path $exePath -Destination (Join-Path $portableStage "voxlab.exe") -Force
-          New-Item -ItemType File -Path (Join-Path $portableStage "portable.flag") -Force | Out-Null
-          Copy-Item -Path "LICENSE" -Destination (Join-Path $portableStage "LICENSE.txt") -Force
-          Copy-Item -Path "THIRD_PARTY_LICENSES.txt" -Destination (Join-Path $portableStage "THIRD_PARTY_LICENSES.txt") -Force
-
-          $portableZip = Join-Path $outDir "VOXLAB-Portable.zip"
-          Compress-Archive -Path "$portableStage\*" -DestinationPath $portableZip -CompressionLevel Optimal -Force
-
-          # 3. Generate updater latest.json when a signed .sig file was emitted
+          # 2. Generate updater latest.json when a signed .sig file was emitted
           $sigFile = Get-ChildItem -Path $nsisDir -Filter "*.sig" | Select-Object -First 1
           if ($sigFile -and $env:IS_SIGNED -eq "true") {
             $sigContent = (Get-Content -Path $sigFile.FullName -Raw).Trim()
@@ -182,7 +158,7 @@ jobs:
 
             $manifest = [ordered]@{
               version   = $env:RELEASE_VERSION
-              notes     = "VOXLAB $env:RELEASE_TAG — Windows Release (NSIS Installer & Portable)"
+              notes     = "VOXLAB $env:RELEASE_TAG — Windows Release (NSIS Installer)"
               pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
               platforms = [ordered]@{
                 "windows-x86_64" = [ordered]@{
@@ -198,7 +174,7 @@ jobs:
             Write-Host "Skipping latest.json generation (unsigned build)."
           }
 
-          # 4. Generate SHA256SUMS.txt (UTF-8 without BOM) via PowerShell Get-FileHash
+          # 3. Generate SHA256SUMS.txt (UTF-8 without BOM) via PowerShell Get-FileHash
           $hashTargets = Get-ChildItem -Path $outDir -File |
             Where-Object { $_.Name -ne "SHA256SUMS.txt" } |
             Sort-Object Name
@@ -213,11 +189,10 @@ jobs:
           Write-Host "SHA256SUMS.txt:"
           Write-Host $sumsText
 
-          # 5. Build Release Body containing SHA-256 checksums (CORS-free reading via api.github.com)
+          # 4. Build Release Body containing SHA-256 checksums (CORS-free reading via api.github.com)
           $bodyLines = @(
-            "### Téléchargements Windows 10 / 11 (64-bit)"
-            "- **Installateur recommandé** : ``VOXLAB-Setup.exe``"
-            "- **Version portable** (dossier autonome avec ``portable.flag`` et licences tierces) : ``VOXLAB-Portable.zip``"
+            "### Téléchargement Windows 10 / 11 (64-bit)"
+            "- **Installateur Windows** : ``VOXLAB-Setup.exe``"
             ""
             "### Empreintes SHA-256 (``SHA256SUMS.txt``)"
             '```text'
@@ -230,7 +205,7 @@ jobs:
           $releaseBodyPath = Join-Path $env:RUNNER_TEMP "release-body.md"
           [System.IO.File]::WriteAllText($releaseBodyPath, ($bodyLines -join "`n"), $utf8NoBom)
 
-          # 6. Write GitHub Actions step summary
+          # 5. Write GitHub Actions step summary
           $summaryLines = @(
             "## VOXLAB Windows Build Summary"
             "- **Tag / Version** : ``$env:RELEASE_TAG``"
@@ -266,7 +241,6 @@ jobs:
           files: |
             release-artifacts/VOXLAB-Setup.exe
             release-artifacts/VOXLAB-*-Setup.exe
-            release-artifacts/VOXLAB-Portable.zip
             release-artifacts/SHA256SUMS.txt
             release-artifacts/latest.json
             release-artifacts/VOXLAB-Setup.exe.sig

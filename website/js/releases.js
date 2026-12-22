@@ -4,8 +4,7 @@
  * Fetches `https://api.github.com/repos/CyprienCAV/voxlab/releases/latest`
  * with short sessionStorage caching (5 min):
  * - If a release with an `.exe` exists: targets `VOXLAB-Setup.exe` (or first `.exe`)
- *   directly via `browser_download_url` without redirecting the player to GitHub,
- *   plus a discreet secondary link for `VOXLAB-Portable.zip` if present.
+ *   directly via `browser_download_url` without redirecting the player to GitHub.
  * - After clicking download: reveals a concise 2-step post-download box.
  * - Pre-v1.0 fallback (404 / no `.exe` / network error): displays a disabled
  *   "Installateur .exe — v1.0 bientôt disponible" button (no fake link, no GitHub redirect).
@@ -31,7 +30,6 @@ let copyLinkTimer = 0;
 const ICONS = {
   download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>`,
   clock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
-  archive: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>`,
   check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>`,
   copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
   windows: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.8 4.4v7.1H3V5.5Zm8.9-1.3L21 3v8.5h-9.1V4.2ZM3 12.6h7.8v7.1L3 18.6v-6Zm8.9 0H21V21l-9.1-1.3v-7.1Z"/></svg>`,
@@ -110,25 +108,17 @@ function formatReleaseDate(isoDate) {
 
 function pickReleaseAssets(assets) {
   if (!Array.isArray(assets)) {
-    return { installer: null, portable: null, checksums: null };
+    return { installer: null, checksums: null };
   }
 
   const valid = assets.filter(
     (a) => a && typeof a.name === 'string' && typeof a.browser_download_url === 'string',
   );
 
-  // Target VOXLAB-Setup.exe first, then first non-portable .exe, then any .exe
+  // Target VOXLAB-Setup.exe first, then any .exe installer
   const installer =
     valid.find((a) => /^voxlab-setup\.exe$/i.test(a.name)) ||
-    valid.find((a) => /\.exe$/i.test(a.name) && !/portable/i.test(a.name)) ||
     valid.find((a) => /\.exe$/i.test(a.name)) ||
-    null;
-
-  // Target VOXLAB-Portable.zip first, then any portable .zip, then any .zip
-  const portable =
-    valid.find((a) => /^voxlab-portable\.zip$/i.test(a.name)) ||
-    valid.find((a) => /portable.*\.zip$/i.test(a.name)) ||
-    valid.find((a) => /\.zip$/i.test(a.name)) ||
     null;
 
   const checksums =
@@ -136,7 +126,7 @@ function pickReleaseAssets(assets) {
     valid.find((a) => /sha256.*\.txt$/i.test(a.name)) ||
     null;
 
-  return { installer, portable, checksums };
+  return { installer, checksums };
 }
 
 /**
@@ -416,13 +406,12 @@ function renderConsole(container) {
   }
 
   const release = latestState.status === 'ready' ? latestState.release : null;
-  const { installer, portable } = pickReleaseAssets(release?.assets);
+  const { installer } = pickReleaseAssets(release?.assets);
 
   if (release && installer) {
     const version = release.tag_name || release.name || 'v1.0';
     const dateStr = formatReleaseDate(release.published_at);
     const installerSize = formatSizeMb(installer.size);
-    const portableSize = portable ? formatSizeMb(portable.size) : null;
 
     const top = document.createElement('div');
     top.className = 'release-console__top';
@@ -471,22 +460,6 @@ function renderConsole(container) {
       renderConsole(container);
     });
     actions.appendChild(primaryBtn);
-
-    if (portable) {
-      const portableLink = document.createElement('a');
-      portableLink.className = 'btn btn--ghost release-console__portable';
-      portableLink.href = portable.browser_download_url;
-      portableLink.setAttribute('download', portable.name || 'VOXLAB-Portable.zip');
-      portableLink.innerHTML = `${ICONS.archive}<span></span>`;
-      portableLink.querySelector('span').textContent = portableSize
-        ? `${t('releases.ctaPortable')} (${portableSize})`
-        : t('releases.ctaPortable');
-      portableLink.addEventListener('click', () => {
-        downloadStarted = true;
-        renderConsole(container);
-      });
-      actions.appendChild(portableLink);
-    }
 
     container.appendChild(actions);
 

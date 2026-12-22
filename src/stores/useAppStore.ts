@@ -164,6 +164,8 @@ interface AppStoreState {
   isRefreshingAudio: boolean;
   isBusyVbCable: boolean;
   vbCableNotice: FeedbackNotice | null;
+  vbCableModalOpen: boolean;
+  vbCableModalSkipped: boolean;
   configError: string | null;
 
   // Local UI preferences (Simple mode default, dismissible 3-step quick-start card)
@@ -176,6 +178,8 @@ interface AppStoreState {
   setEditorMode: (mode: 'simple' | 'expert') => void;
   setQuickStartDismissed: (dismissed: boolean) => void;
   setQuickStartSteamDone: (done: boolean) => void;
+  openVbCableModal: () => void;
+  dismissVbCableModal: () => void;
   setWindowActive: (active: boolean) => void;
   clearVbCableNotice: () => void;
   clearEngineError: () => void;
@@ -190,7 +194,7 @@ interface AppStoreState {
   updateConfig: (patch: Partial<AppConfig>) => Promise<void>;
   refreshAudioDevices: () => Promise<void>;
   refreshLoopbackCheck: () => Promise<void>;
-  installVbCable: (method: 'winget' | 'website') => Promise<void>;
+  installVbCable: () => Promise<void>;
   renameVbCableToVoxlab: () => Promise<void>;
   restoreVbCableNames: () => Promise<void>;
 
@@ -360,6 +364,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   isRefreshingAudio: false,
   isBusyVbCable: false,
   vbCableNotice: null,
+  vbCableModalOpen: false,
+  vbCableModalSkipped: false,
   configError: null,
 
   editorMode: (() => {
@@ -416,6 +422,17 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       // Ignore storage errors
     }
     set({ quickStartSteamDone: done });
+  },
+  openVbCableModal: () => set({ vbCableModalOpen: true }),
+  dismissVbCableModal: () => {
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem('voxlab_vbcable_awaiting_restart');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    set({ vbCableModalOpen: false, vbCableModalSkipped: true });
   },
   setWindowActive: (active) => set({ isWindowActive: active }),
   clearVbCableNotice: () => set({ vbCableNotice: null }),
@@ -536,6 +553,40 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       });
 
       await get().refreshAudioDevices();
+
+      // Guided VB-CABLE first-launch check:
+      // - Auto-opens in native Windows desktop app when VB-CABLE is missing
+      //   (or right after restart when installed and awaiting 1-click rename).
+      // - Never auto-blocks Web Preview unless explicitly requested via `?vbcable_setup=1`.
+      const vb = get().vbCableStatus;
+      const forcePreviewModal =
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('vbcable_setup') === '1';
+
+      if (forcePreviewModal) {
+        set({ vbCableModalOpen: true });
+      } else if (isTauriRuntime() && vb && vb.platformSupported && !get().vbCableModalSkipped) {
+        let awaitingRestart = false;
+        try {
+          awaitingRestart =
+            typeof window !== 'undefined' &&
+            window.localStorage.getItem('voxlab_vbcable_awaiting_restart') === '1';
+        } catch {
+          awaitingRestart = false;
+        }
+
+        if (!vb.installed) {
+          set({ vbCableModalOpen: true });
+        } else if (!vb.isRenamedToVoxlab && awaitingRestart) {
+          set({ vbCableModalOpen: true });
+        } else if (vb.isRenamedToVoxlab && awaitingRestart) {
+          try {
+            window.localStorage.removeItem('voxlab_vbcable_awaiting_restart');
+          } catch {
+            // Ignore
+          }
+        }
+      }
 
       if (loadedConfig.autoCheckUpdates) {
         void get().checkForUpdates();
@@ -659,10 +710,17 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     }
   },
 
-  installVbCable: async (method) => {
+  installVbCable: async () => {
     set({ isBusyVbCable: true, vbCableNotice: null });
     try {
-      const message = await bridgeInstallVbCable(method);
+      try {
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem('voxlab_vbcable_awaiting_restart', '1');
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      const message = await bridgeInstallVbCable();
       set({ isBusyVbCable: false, vbCableNotice: { tone: 'info', message } });
     } catch (err) {
       set({
@@ -677,6 +735,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     try {
       const updated = await bridgeRenameVbCable();
       const devices = await listAudioDevices();
+      try {
+        if (typeof window !== 'undefined') {
+          window.localStorage.removeItem('voxlab_vbcable_awaiting_restart');
+        }
+      } catch {
+        // Ignore storage errors
+      }
       set({
         vbCableStatus: updated,
         devices,

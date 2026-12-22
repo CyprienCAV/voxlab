@@ -34,21 +34,14 @@ Chaque outil avancé (Soundboard, Raccourcis globaux, Hold-to-Voice, Scènes RP,
 ## Guide rapide : Garry's Mod / Steam & Discord (3 étapes)
 
 1. **Installer & renommer VB-CABLE** :
-   - Ouvrez **Paramètres → Assistant VB-CABLE**, cliquez sur **Installer via winget** (ou téléchargez sur `vb-audio.com`) puis cliquez sur **Renommer en VoxLab Microphone**.
-   - Sélectionnez votre **vrai microphone physique** en entrée et votre **casque** en sortie monitoring (le garde-fou anti-larsen vérifie automatiquement l'absence de boucle).
+   - Au premier lancement (ou dans **Paramètres → Assistant VB-CABLE**), cliquez sur **Télécharger VB-CABLE (vb-audio.com)**, téléchargez le **New Package Windows** (`VBCABLE Driver PackXX.zip` — sans Voicemeeter), extrayez le `.zip`, lancez `VBCABLE_Setup_x64.exe` en administrateur puis redémarrez le PC.
+   - Cliquez ensuite sur **Renommer en VoxLab Microphone** (en 1 clic dès détection) et sélectionnez votre **vrai microphone physique** en entrée ainsi que votre **casque** en sortie monitoring.
 2. **Sélectionner le micro dans Steam / Garry's Mod** :
    - Dans **Steam → Paramètres → Voix** (utilisé directement par Garry's Mod), choisissez **`VoxLab Microphone (VB-Audio Virtual Cable)`** comme périphérique d'entrée vocal.
    - Dans **Discord → Voix et vidéo**, sélectionnez également **`VoxLab Microphone`**.
 3. **Tester et jouer** :
    - Dans **Voice Lab**, activez le moteur, vérifiez le **contrôle rapide en 3 points** (*Micro → Niveau OK → VB-CABLE prêt*) et utilisez la **boucle 4 s** pour régler votre voix sans spammer le vocal.
    - Assignez éventuellement un raccourci **Panique / HRP** dans **Paramètres → Raccourcis clavier** (en évitant les touches PTT GMod `K`, `X`, `V` seules).
-
----
-
-## Mode Portable (Clé USB / Dossier autonome)
-
-Téléchargez **`VOXLAB-Portable.zip`** depuis les [GitHub Releases](https://github.com/CyprienCAV/voxlab/releases) (qui inclut déjà un fichier vide `portable.flag` à côté de `voxlab.exe`), ou créez simplement un fichier vide nommé `portable.flag` dans le même dossier que `voxlab.exe` :
-- `config.json`, `presets/`, `packs/`, `soundboard/`, `recordings/` et `exports/` sont alors stockés dans **`./data/`** sans toucher à `%APPDATA%\VoxLab\`.
 
 ---
 
@@ -75,7 +68,7 @@ npm run tauri dev
 npx tsc --noEmit
 npm run build
 
-# Vérification & tests du backend Rust (31 tests unitaires)
+# Vérification & tests du backend Rust (35 tests unitaires)
 cargo check --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml
 
@@ -83,7 +76,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run icons:generate
 ```
 
-Consultez [`ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/VOXPACK_SPEC.md`](docs/VOXPACK_SPEC.md) et [`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md) pour la conception détaillée, les spécifications `.voxpack` et la signature des releases Windows (`VOXLAB-Setup.exe`, `VOXLAB-Portable.zip`, `SHA256SUMS.txt`).
+Consultez [`ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/VOXPACK_SPEC.md`](docs/VOXPACK_SPEC.md) et [`docs/RELEASE_GUIDE.md`](docs/RELEASE_GUIDE.md) pour la conception détaillée, les spécifications `.voxpack` et la signature des releases Windows (`VOXLAB-Setup.exe`, `SHA256SUMS.txt`).
 
 ---
 
@@ -93,7 +86,7 @@ Consultez [`ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/VOXPACK_SPEC.md`](docs/VO
 
 - **Lock-Free 48 kHz Rust Audio Engine**: Clean Mic (per-mic gain, 80 Hz HPF, RNNoise, Noise Gate, `-1 dBFS` limiter), vendored C++17 Signalsmith Stretch (`Live` ~42.7 ms / `Studio` ~100 ms), dual routing (VB-CABLE + headphone monitor), Anti-Larsen loopback guard, optional **Hold-to-Voice**, and **Panic / OOC** button with private headphone beep.
 - **Modular 13-Module DSP Rack & Native Soundboard**: up to 12 chainable real-time effects, 4-slot lock-free Soundboard (`.wav`/`.mp3`/`.ogg` off-thread decoding, mic ducking, headphone-only preview, 7 built-in procedural RP sounds), Quick RP Scenes, reconfigurable global hotkeys (with GMod `K`/`X`/`V` warning), Always-on-Top Compact Window, Low-Footprint Tray Mode, full `.zip` backup/restore, and optional GitHub Releases updates.
-- **Portable & Installer Builds**: official Windows releases publish `VOXLAB-Setup.exe`, `VOXLAB-Portable.zip` (with `portable.flag`), and `SHA256SUMS.txt`.
+- **Official Windows Installer**: official Windows releases publish `VOXLAB-Setup.exe` and `SHA256SUMS.txt`.
 
 ---
 

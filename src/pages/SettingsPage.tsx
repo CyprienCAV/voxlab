@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   Archive,
   Bell,
   Cable,
@@ -24,7 +25,6 @@ import {
   RotateCcw,
   Sparkles,
   Tag,
-  Terminal,
   Trash2,
   Upload,
   Zap,
@@ -153,6 +153,7 @@ export function SettingsPage() {
   const updateConfig = useAppStore((s) => s.updateConfig);
   const refreshAudioDevices = useAppStore((s) => s.refreshAudioDevices);
   const installVbCable = useAppStore((s) => s.installVbCable);
+  const openVbCableModal = useAppStore((s) => s.openVbCableModal);
   const renameVbCableToVoxlab = useAppStore((s) => s.renameVbCableToVoxlab);
   const restoreVbCableNames = useAppStore((s) => s.restoreVbCableNames);
   const clearVbCableNotice = useAppStore((s) => s.clearVbCableNotice);
@@ -473,29 +474,69 @@ export function SettingsPage() {
           </div>
         </div>
 
+        {/* Concise 3-step guidance when VB-CABLE is not installed yet */}
+        {!vbCableStatus?.installed && (
+          <div className="flex flex-col gap-2 rounded-xl border border-[var(--status-warning)]/35 bg-[var(--status-warning)]/8 p-3.5 text-xs">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-warning)]" />
+              <div className="min-w-0">
+                <p className="font-semibold text-[var(--status-warning)]">
+                  {t('vbCableModal.packageTitle')}
+                </p>
+                <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
+                  {t('vbCableModal.packageNote')}
+                </p>
+              </div>
+            </div>
+            <ol className="flex flex-col gap-1 pl-6 text-[11px] leading-snug text-[var(--text-primary)] list-decimal">
+              <li>{t('vbCableModal.step1')}</li>
+              <li>{t('vbCableModal.step2')}</li>
+              <li>{t('vbCableModal.step3')}</li>
+            </ol>
+          </div>
+        )}
+
         {/* VB-CABLE Actions */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            id="vbcable-install-winget-btn"
-            type="button"
-            disabled={isBusyVbCable}
-            onClick={() => void installVbCable('winget')}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Terminal className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-            <span>{t('settings.vbcable.installWinget')}</span>
-          </button>
-
           <button
             id="vbcable-install-web-btn"
             type="button"
             disabled={isBusyVbCable}
-            onClick={() => void installVbCable('website')}
+            onClick={() => void installVbCable()}
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+              !vbCableStatus?.installed
+                ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90'
+                : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
+            }`}
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{t('settings.vbcable.installWebsite')}</span>
+            <ExternalLink className="h-3 w-3 opacity-80" />
+          </button>
+
+          <button
+            id="vbcable-recheck-btn"
+            type="button"
+            disabled={isRefreshingAudio || isBusyVbCable}
+            onClick={() => void refreshAudioDevices()}
             className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Download className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-            <span>{t('settings.vbcable.installWebsite')}</span>
-            <ExternalLink className="h-3 w-3 text-[var(--text-muted)]" />
+            <RefreshCw
+              className={`h-3.5 w-3.5 text-[var(--accent-primary)] ${
+                isRefreshingAudio ? 'animate-spin' : ''
+              }`}
+            />
+            <span>{t('settings.vbcable.recheckBtn')}</span>
+          </button>
+
+          <button
+            id="vbcable-open-wizard-btn"
+            type="button"
+            onClick={() => openVbCableModal()}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <Cable className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+            <span>{t('settings.vbcable.openWizard')}</span>
           </button>
 
           <span className="mx-1 hidden h-5 w-px bg-[var(--border-subtle)] sm:inline-block" />
