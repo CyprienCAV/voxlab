@@ -1,6 +1,7 @@
 import { AlertOctagon, AlertTriangle, Cable, CheckCircle2, Mic, Settings, Volume2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../stores/useAppStore';
+import { HelpTip } from './HelpTip';
 
 interface AudioQuickCheckProps {
   /** Show a quick Settings button (true in StudioPage, false inside SettingsPage) */
@@ -53,7 +54,10 @@ export function AudioQuickCheck({
           <div className="flex items-start gap-3">
             <AlertOctagon className="mt-0.5 h-5 w-5 shrink-0" />
             <div className="flex flex-col gap-1">
-              <p className="text-sm font-bold">{t('audioCheck.larsenTitle')}</p>
+              <p className="flex items-center gap-1.5 text-sm font-bold">
+                <span>{t('audioCheck.larsenTitle')}</span>
+                <HelpTip text={t('audioCheck.larsenTechTip')} />
+              </p>
               <p className="leading-relaxed text-[var(--text-primary)]">
                 {loopbackCheck?.reason || t('audioCheck.larsenDesc')}
               </p>
@@ -119,7 +123,7 @@ export function AudioQuickCheck({
               <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                 {t('audioCheck.step1Title')}
               </p>
-              <p className="truncate font-medium text-[var(--text-primary)]">
+              <p className="leading-snug font-medium text-[var(--text-primary)]">
                 {hasLoopbackRisk
                   ? t('audioCheck.step1Risk')
                   : micOk
@@ -150,7 +154,7 @@ export function AudioQuickCheck({
               <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                 {t('audioCheck.step2Title')}
               </p>
-              <p className="truncate font-medium text-[var(--text-primary)]">
+              <p className="leading-snug font-medium text-[var(--text-primary)]">
                 {isClipping
                   ? t('audioCheck.step2Clip')
                   : hasSignal
@@ -181,7 +185,7 @@ export function AudioQuickCheck({
               <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                 {t('audioCheck.step3Title')}
               </p>
-              <p className="truncate font-medium text-[var(--text-primary)]">
+              <p className="leading-snug font-medium text-[var(--text-primary)]">
                 {vbReady
                   ? t('audioCheck.step3Ready')
                   : vbInstalled

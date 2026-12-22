@@ -166,8 +166,16 @@ interface AppStoreState {
   vbCableNotice: FeedbackNotice | null;
   configError: string | null;
 
+  // Local UI preferences (Simple mode default, dismissible 3-step quick-start card)
+  editorMode: 'simple' | 'expert';
+  quickStartDismissed: boolean;
+  quickStartSteamDone: boolean;
+
   setActivePage: (page: NavPage) => void;
   toggleSidebar: () => void;
+  setEditorMode: (mode: 'simple' | 'expert') => void;
+  setQuickStartDismissed: (dismissed: boolean) => void;
+  setQuickStartSteamDone: (done: boolean) => void;
   setWindowActive: (active: boolean) => void;
   clearVbCableNotice: () => void;
   clearEngineError: () => void;
@@ -354,8 +362,61 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   vbCableNotice: null,
   configError: null,
 
+  editorMode: (() => {
+    try {
+      const saved = typeof window !== 'undefined' ? window.localStorage.getItem('voxlab_editor_mode') : null;
+      return saved === 'expert' ? 'expert' : 'simple';
+    } catch {
+      return 'simple';
+    }
+  })(),
+  quickStartDismissed: (() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem('voxlab_quickstart_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  })(),
+  quickStartSteamDone: (() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem('voxlab_quickstart_steam_done') === '1';
+    } catch {
+      return false;
+    }
+  })(),
+
   setActivePage: (page) => set({ activePage: page }),
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+  setEditorMode: (mode) => {
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('voxlab_editor_mode', mode);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    set({ editorMode: mode });
+  },
+  setQuickStartDismissed: (dismissed) => {
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('voxlab_quickstart_dismissed', dismissed ? '1' : '0');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    set({ quickStartDismissed: dismissed });
+  },
+  setQuickStartSteamDone: (done) => {
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('voxlab_quickstart_steam_done', done ? '1' : '0');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    set({ quickStartSteamDone: done });
+  },
   setWindowActive: (active) => set({ isWindowActive: active }),
   clearVbCableNotice: () => set({ vbCableNotice: null }),
   clearEngineError: () => set({ engineError: null }),

@@ -134,6 +134,10 @@ export function HotkeysSettingsSection() {
             <span>{t('hotkeys.title')}</span>
           </h2>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">{t('hotkeys.subtitle')}</p>
+          <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--accent-secondary)]">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>{t('hotkeys.gmodPttReminder')}</span>
+          </p>
         </div>
 
         <span
@@ -230,8 +234,8 @@ export function HotkeysSettingsSection() {
                 key={actionType}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/65 px-3 py-2.5"
               >
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold leading-snug text-[var(--text-primary)]">
                     {t(`hotkeys.actions.${actionType}`)}
                   </p>
                   {renderBadge(id)}

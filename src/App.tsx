@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { AnimatedBackground } from './components/AnimatedBackground';
+import { LiveHearBadge } from './components/LiveHearBadge';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { WebPreviewBanner } from './components/WebPreviewBanner';
@@ -36,14 +37,18 @@ export function App() {
       <div className="relative z-10 flex min-h-0 flex-1 overflow-hidden">
         <Sidebar />
 
-        <main className="flex-1 overflow-y-auto px-6 py-6 md:px-8">
-          {activePage === 'voices' && <VoicesPage />}
-          {activePage === 'studio' && <StudioPage />}
-          {activePage === 'soundboard' && <SoundboardPage />}
-          {activePage === 'catalog' && <CatalogPage />}
-          {activePage === 'settings' && <SettingsPage />}
-          {activePage === 'feedback' && <FeedbackPage />}
-        </main>
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <LiveHearBadge />
+
+          <main className="flex-1 overflow-y-auto px-6 py-5 md:px-8">
+            {activePage === 'voices' && <VoicesPage />}
+            {activePage === 'studio' && <StudioPage />}
+            {activePage === 'soundboard' && <SoundboardPage />}
+            {activePage === 'catalog' && <CatalogPage />}
+            {activePage === 'settings' && <SettingsPage />}
+            {activePage === 'feedback' && <FeedbackPage />}
+          </main>
+        </div>
       </div>
 
       <StatusBar />
