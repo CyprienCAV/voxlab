@@ -660,11 +660,14 @@ pub fn encode_preset_to_voxcode(preset: &VoicePreset) -> Result<String, String> 
 }
 
 pub fn decode_preset_from_voxcode(code: &str) -> Result<VoicePreset, String> {
-    let trimmed = code.trim();
-    if trimmed.len() > VOXCODE_MAX_CHARS {
+    if code.len() > VOXCODE_MAX_CHARS * 2 {
         return Err("VoxCode trop volumineux (limite 32 Ko).".to_string());
     }
-    let payload = trimmed
+    let cleaned: String = code.chars().filter(|c| !c.is_whitespace()).collect();
+    if cleaned.len() > VOXCODE_MAX_CHARS {
+        return Err("VoxCode trop volumineux (limite 32 Ko).".to_string());
+    }
+    let payload = cleaned
         .strip_prefix(VOXCODE_PREFIX)
         .ok_or_else(|| "Format VoxCode invalide : doit commencer par « VOX1: ».".to_string())?;
 
@@ -1317,6 +1320,7 @@ pub fn set_latency_mode(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::dsp::rack::CompiledRack;
 
     #[test]
     fn voxcode_roundtrip_and_corrupted_rejection() {
@@ -1415,5 +1419,105 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn website_example_voxcode_decodes_and_compiles_in_rust() {
+        use crate::audio::dsp::{DSP_BLOCK_SIZE, ENGINE_SAMPLE_RATE};
+        use std::f32::consts::TAU;
+
+        // Read the exact EXAMPLE_VOXCODE embedded in website/js/voxcode.js so any drift fails CI immediately.
+        let voxcode_js = include_str!("../../../website/js/voxcode.js");
+        let decl_idx = voxcode_js
+            .find("export const EXAMPLE_VOXCODE")
+            .expect("export const EXAMPLE_VOXCODE declaration not found in website/js/voxcode.js");
+        let after_decl = &voxcode_js[decl_idx..];
+        let start_idx = after_decl
+            .find("'VOX1:")
+            .expect("EXAMPLE_VOXCODE literal not found in website/js/voxcode.js")
+            + 1;
+        let rest = &after_decl[start_idx..];
+        let end_idx = rest
+            .find('\'')
+            .expect("Unterminated EXAMPLE_VOXCODE literal in website/js/voxcode.js");
+        let example_code = &rest[..end_idx];
+        assert!(example_code.starts_with(VOXCODE_PREFIX));
+        assert!(
+            example_code.len() > 100,
+            "Extracted EXAMPLE_VOXCODE unexpectedly short: {example_code}"
+        );
+
+        // 1. Direct decode from website example
+        let preset = decode_preset_from_voxcode(example_code)
+            .expect("Website EXAMPLE_VOXCODE MUST decode cleanly in Rust");
+        assert_eq!(preset.id, "escargophone-gmod");
+        assert_eq!(preset.nodes.len(), 4);
+        assert_eq!(preset.macros.len(), 2);
+
+        // 2. Line-wrapped Discord paste decode must match identically
+        let wrapped = format!(
+            "  {}\n  {}  \r\n",
+            &example_code[..64],
+            &example_code[64..]
+        );
+        let preset_wrapped = decode_preset_from_voxcode(&wrapped)
+            .expect("Line-wrapped VoxCode MUST decode cleanly in Rust");
+        assert_eq!(preset_wrapped.id, preset.id);
+        assert_eq!(preset_wrapped.nodes.len(), preset.nodes.len());
+
+        // 3. Re-encode roundtrip & compile DSP rack + 48 kHz sine test
+        let reencoded = encode_preset_to_voxcode(&preset).expect("Re-encode failed");
+        let redecoded = decode_preset_from_voxcode(&reencoded).expect("Re-decode failed");
+        assert_eq!(redecoded.nodes.len(), 4);
+
+        let mut nodes = preset.nodes.clone();
+        apply_macros_to_nodes(&mut nodes, &preset.macros);
+        let mut rack = CompiledRack::build(&nodes, LatencyMode::Live, None)
+            .expect("CompiledRack::build failed for website EXAMPLE_VOXCODE");
+        let mut sample_idx = 0usize;
+        let mut max_peak = 0.0f32;
+        for _ in 0..8 {
+            let mut buf = [0.0f32; DSP_BLOCK_SIZE];
+            for s in buf.iter_mut() {
+                let t = sample_idx as f32 / ENGINE_SAMPLE_RATE as f32;
+                *s = (TAU * 220.0 * t).sin() * 0.45;
+                sample_idx += 1;
+            }
+            rack.process_in_place(&mut buf);
+            for &out in &buf {
+                assert!(out.is_finite(), "Non-finite sample from EXAMPLE_VOXCODE rack");
+                max_peak = max_peak.max(out.abs());
+            }
+        }
+        assert!(max_peak > 0.02, "Expected audible output from EXAMPLE_VOXCODE rack");
+    }
+
+    #[test]
+    fn all_builtin_presets_compile_and_process_48khz_sine_without_nan() {
+        use crate::audio::dsp::{DSP_BLOCK_SIZE, ENGINE_SAMPLE_RATE};
+        use std::f32::consts::TAU;
+
+        for preset in builtin_presets() {
+            let mut nodes = preset.nodes.clone();
+            apply_macros_to_nodes(&mut nodes, &preset.macros);
+            let mut rack = CompiledRack::build(&nodes, LatencyMode::Live, None)
+                .unwrap_or_else(|e| panic!("Built-in preset {} failed to compile: {e}", preset.id));
+
+            let mut sample_idx = 0usize;
+            for _ in 0..8 {
+                let mut buf = [0.0f32; DSP_BLOCK_SIZE];
+                for s in buf.iter_mut() {
+                    let t = sample_idx as f32 / ENGINE_SAMPLE_RATE as f32;
+                    *s = (TAU * 220.0 * t).sin() * 0.45;
+                    sample_idx += 1;
+                }
+                rack.process_in_place(&mut buf);
+                assert!(
+                    buf.iter().all(|x| x.is_finite()),
+                    "Non-finite output for built-in preset {}",
+                    preset.id
+                );
+            }
+        }
     }
 }

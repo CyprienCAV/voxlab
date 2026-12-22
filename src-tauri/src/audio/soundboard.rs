@@ -1020,7 +1020,12 @@ impl SoundboardMixer {
     ) -> SoundboardMixStatus {
         let mut retired_count = 0usize;
         let sb_gain = master_sb_gain.clamp(0.0, 1.5);
-        let target_duck = if self.slots.iter().flatten().any(|s| s.duck_mic && !s.stopping) {
+        let target_duck = if self
+            .slots
+            .iter()
+            .flatten()
+            .any(|s| s.duck_mic && s.route_virtual && !s.stopping)
+        {
             duck_floor.clamp(0.06, 1.0)
         } else {
             1.0
@@ -1666,6 +1671,7 @@ mod tests {
         let pcm = Arc::new(generate_builtin_sound(BuiltinSoundKind::CensorBeep1k));
 
         // 1. Trigger in Headphone Preview Only mode (route_virtual = false, route_monitor = true)
+        //    Even with duck_mic = true, a preview-only pad MUST NOT bleed into OR duck VB-CABLE.
         let evicted = mixer.trigger_pad(SoundTriggerCommand {
             pad_hash: pad_id_hash("sb-censor-1k"),
             samples: Arc::clone(&pcm),
@@ -1673,7 +1679,7 @@ mod tests {
             play_mode: SoundPlayMode::Once,
             route_virtual: false,
             route_monitor: true,
-            duck_mic: false,
+            duck_mic: true,
         });
         assert!(evicted.is_none());
 
@@ -1708,6 +1714,24 @@ mod tests {
             mon_peak > 0.2,
             "Expected audible monitor output during headphone preview, got peak={mon_peak}"
         );
+
+        // Even while speaking, preview-only pad must NOT duck the VB-CABLE voice bus
+        let speaking_voice = [0.30f32; DSP_BLOCK_SIZE];
+        let _ = mixer.mix_block(
+            &speaking_voice,
+            &silent_voice,
+            &mut virtual_out,
+            &mut monitor_out,
+            1.0,
+            0.20,
+            &mut retired,
+        );
+        for &x in &virtual_out {
+            assert!(
+                (x - 0.30).abs() < 1e-5,
+                "Headphone preview-only pad unexpectedly altered/ducked VB-CABLE voice: {x}"
+            );
+        }
 
         // 2. Now trigger a normal sound routed to VB-CABLE with ducking enabled
         mixer.stop_all();

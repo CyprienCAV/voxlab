@@ -6,8 +6,14 @@ on:
       - "v*"
   workflow_dispatch:
     inputs:
+      dry_run:
+        description: "Mode dry-run : compile et uploade les artefacts dans Actions sans publier de tag ni de GitHub Release."
+        type: boolean
+        required: false
+        default: true
       release_tag:
-        description: "Tag de release optionnel (ex. v1.0.0). Laisser vide pour utiliser le nom de ref."
+        description: "Tag de release optionnel (ex. v1.0.0). Requis si dry_run est décoché depuis une branche."
+        type: string
         required: false
         default: ""
 
@@ -16,27 +22,40 @@ permissions:
 
 jobs:
   build-and-release-windows:
-    name: Build Windows NSIS Setup, Portable ZIP & Publish Release
+    name: Build Windows NSIS Setup, Portable ZIP & Release
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Resolve release tag & version
+      - name: Resolve release tag, version & dry-run mode
         id: meta
         shell: pwsh
         run: |
-          $tag = "${{ inputs.release_tag }}"
+          $isManual = "${{ github.event_name }}" -eq "workflow_dispatch"
+          $isDryRun = $isManual -and ("${{ inputs.dry_run }}" -ne "false")
+
+          $tag = "${{ inputs.release_tag }}".Trim()
           if ([string]::IsNullOrWhiteSpace($tag)) {
-            $tag = "${{ github.ref_name }}"
+            if ("${{ github.ref_type }}" -eq "tag") {
+              $tag = "${{ github.ref_name }}"
+            } elseif ($isDryRun) {
+              $shortSha = "${{ github.sha }}".Substring(0, 7)
+              $tag = "v1.0.0-dryrun-$shortSha"
+            } else {
+              throw "Pour publier une release via workflow_dispatch (dry_run=false) depuis une branche, renseignez release_tag (ex. v1.0.0)."
+            }
           }
+
           if (-not $tag.StartsWith("v")) {
             $tag = "v$tag"
           }
           $ver = $tag.TrimStart("v")
+
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          Write-Host "Resolved tag=$tag version=$ver"
+          "is_dry_run=$($isDryRun.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Resolved tag=$tag version=$ver is_dry_run=$isDryRun"
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -65,30 +84,58 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Build Tauri v2 Windows NSIS Release
+        id: build_tauri
         shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           VOXLAB_UPDATER_PUBKEY: ${{ secrets.VOXLAB_UPDATER_PUBKEY }}
         run: |
-          $hasSigningKey = -not [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)
-          if ($hasSigningKey) {
-            Write-Host "Signing key detected: building signed NSIS installer + updater artifacts."
-            npx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true}}'
+          $hasPrivateKey = -not [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)
+          $hasPublicKey = -not [string]::IsNullOrWhiteSpace($env:VOXLAB_UPDATER_PUBKEY)
+
+          if ($hasPrivateKey -and $hasPublicKey) {
+            Write-Host "Signing keys detected: building signed NSIS installer + updater artifacts."
+            $overrideCfg = [ordered]@{
+              bundle  = [ordered]@{
+                createUpdaterArtifacts = $true
+              }
+              plugins = [ordered]@{
+                updater = [ordered]@{
+                  pubkey = $env:VOXLAB_UPDATER_PUBKEY.Trim()
+                }
+              }
+            }
+            $overridePath = Join-Path $env:RUNNER_TEMP "tauri.updater.override.json"
+            $overrideJson = $overrideCfg | ConvertTo-Json -Depth 6
+            [System.IO.File]::WriteAllText($overridePath, $overrideJson, [System.Text.UTF8Encoding]::new($false))
+            "signed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            npx tauri build --bundles nsis --config $overridePath
           } else {
-            Write-Host "No TAURI_SIGNING_PRIVATE_KEY secret configured: building standard NSIS installer without updater signature."
+            if ($hasPrivateKey -xor $hasPublicKey) {
+              Write-Warning "Only one of TAURI_SIGNING_PRIVATE_KEY / VOXLAB_UPDATER_PUBKEY is configured. Falling back to unsigned NSIS build so compilation never fails."
+            } else {
+              Write-Host "No updater signing secrets configured: building standard NSIS installer without updater signature."
+            }
+            Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY -ErrorAction SilentlyContinue
+            Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
+            Remove-Item Env:VOXLAB_UPDATER_PUBKEY -ErrorAction SilentlyContinue
+            "signed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
             npx tauri build --bundles nsis
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Package VOXLAB-Setup.exe, VOXLAB-Portable.zip, latest.json & SHA256SUMS.txt
+      - name: Package VOXLAB-Setup.exe, VOXLAB-Portable.zip, latest.json, SHA256SUMS.txt & Release Body
         shell: pwsh
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           RELEASE_VERSION: ${{ steps.meta.outputs.version }}
-          VOXLAB_UPDATER_PUBKEY: ${{ secrets.VOXLAB_UPDATER_PUBKEY }}
+          IS_DRY_RUN: ${{ steps.meta.outputs.is_dry_run }}
+          IS_SIGNED: ${{ steps.build_tauri.outputs.signed }}
         run: |
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
           $outDir = Join-Path $PWD "release-artifacts"
+          if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
           # 1. Locate NSIS Setup installer
@@ -108,6 +155,12 @@ jobs:
           if (-not (Test-Path $exePath)) {
             throw "Release binary not found at $exePath"
           }
+          if (-not (Test-Path "LICENSE")) {
+            throw "LICENSE file missing at repository root"
+          }
+          if (-not (Test-Path "THIRD_PARTY_LICENSES.txt")) {
+            throw "THIRD_PARTY_LICENSES.txt file missing at repository root"
+          }
 
           $portableStage = Join-Path $PWD "portable-stage"
           if (Test-Path $portableStage) { Remove-Item -Recurse -Force $portableStage }
@@ -115,19 +168,15 @@ jobs:
 
           Copy-Item -Path $exePath -Destination (Join-Path $portableStage "voxlab.exe") -Force
           New-Item -ItemType File -Path (Join-Path $portableStage "portable.flag") -Force | Out-Null
-          if (Test-Path "LICENSE") {
-            Copy-Item -Path "LICENSE" -Destination (Join-Path $portableStage "LICENSE.txt") -Force
-          }
-          if (Test-Path "THIRD_PARTY_LICENSES.txt") {
-            Copy-Item -Path "THIRD_PARTY_LICENSES.txt" -Destination (Join-Path $portableStage "THIRD_PARTY_LICENSES.txt") -Force
-          }
+          Copy-Item -Path "LICENSE" -Destination (Join-Path $portableStage "LICENSE.txt") -Force
+          Copy-Item -Path "THIRD_PARTY_LICENSES.txt" -Destination (Join-Path $portableStage "THIRD_PARTY_LICENSES.txt") -Force
 
           $portableZip = Join-Path $outDir "VOXLAB-Portable.zip"
           Compress-Archive -Path "$portableStage\*" -DestinationPath $portableZip -CompressionLevel Optimal -Force
 
           # 3. Generate updater latest.json when a signed .sig file was emitted
           $sigFile = Get-ChildItem -Path $nsisDir -Filter "*.sig" | Select-Object -First 1
-          if ($sigFile -and -not [string]::IsNullOrWhiteSpace($env:VOXLAB_UPDATER_PUBKEY)) {
+          if ($sigFile -and $env:IS_SIGNED -eq "true") {
             $sigContent = (Get-Content -Path $sigFile.FullName -Raw).Trim()
             Copy-Item -Path $sigFile.FullName -Destination (Join-Path $outDir "VOXLAB-Setup.exe.sig") -Force
 
@@ -142,13 +191,14 @@ jobs:
                 }
               }
             }
-            $manifest | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $outDir "latest.json") -Encoding UTF8
+            $manifestJson = $manifest | ConvertTo-Json -Depth 6
+            [System.IO.File]::WriteAllText((Join-Path $outDir "latest.json"), $manifestJson, $utf8NoBom)
             Write-Host "Generated signed updater manifest: latest.json"
           } else {
             Write-Host "Skipping latest.json generation (unsigned build)."
           }
 
-          # 4. Generate SHA256SUMS.txt via PowerShell Get-FileHash
+          # 4. Generate SHA256SUMS.txt (UTF-8 without BOM) via PowerShell Get-FileHash
           $hashTargets = Get-ChildItem -Path $outDir -File |
             Where-Object { $_.Name -ne "SHA256SUMS.txt" } |
             Sort-Object Name
@@ -158,15 +208,59 @@ jobs:
             $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             $sumLines += "$hash  $($f.Name)"
           }
-          $sumLines | Set-Content -Path (Join-Path $outDir "SHA256SUMS.txt") -Encoding UTF8
-          Get-Content -Path (Join-Path $outDir "SHA256SUMS.txt")
+          $sumsText = ($sumLines -join "`n") + "`n"
+          [System.IO.File]::WriteAllText((Join-Path $outDir "SHA256SUMS.txt"), $sumsText, $utf8NoBom)
+          Write-Host "SHA256SUMS.txt:"
+          Write-Host $sumsText
+
+          # 5. Build Release Body containing SHA-256 checksums (CORS-free reading via api.github.com)
+          $bodyLines = @(
+            "### Téléchargements Windows 10 / 11 (64-bit)"
+            "- **Installateur recommandé** : ``VOXLAB-Setup.exe``"
+            "- **Version portable** (dossier autonome avec ``portable.flag`` et licences tierces) : ``VOXLAB-Portable.zip``"
+            ""
+            "### Empreintes SHA-256 (``SHA256SUMS.txt``)"
+            '```text'
+          ) + $sumLines + @(
+            '```'
+            ""
+            "Vérification sous Windows PowerShell : ``Get-FileHash .\VOXLAB-Setup.exe -Algorithm SHA256``"
+            ""
+          )
+          $releaseBodyPath = Join-Path $env:RUNNER_TEMP "release-body.md"
+          [System.IO.File]::WriteAllText($releaseBodyPath, ($bodyLines -join "`n"), $utf8NoBom)
+
+          # 6. Write GitHub Actions step summary
+          $summaryLines = @(
+            "## VOXLAB Windows Build Summary"
+            "- **Tag / Version** : ``$env:RELEASE_TAG``"
+            "- **Mode** : $(if ($env:IS_DRY_RUN -eq 'true') { 'Dry-run (artefacts Actions uniquement, aucune GitHub Release publiée)' } else { 'Release officielle' })"
+            "- **Signature Auto-Updater** : $(if ($env:IS_SIGNED -eq 'true') { 'Activée (`latest.json` + `.sig`)' } else { 'Non configurée (build NSIS standard sans échec)' })"
+            ""
+            "### Empreintes SHA-256"
+            '```text'
+          ) + $sumLines + @(
+            '```'
+          )
+          $summaryLines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload Windows Build Artifacts (Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: voxlab-windows-${{ steps.meta.outputs.tag }}
+          path: release-artifacts/
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Publish GitHub Release
+        if: ${{ steps.meta.outputs.is_dry_run != 'true' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: "VOXLAB ${{ steps.meta.outputs.tag }}"
+          body_path: ${{ runner.temp }}/release-body.md
           generate_release_notes: true
+          fail_on_unmatched_files: false
           draft: false
           prerelease: false
           files: |

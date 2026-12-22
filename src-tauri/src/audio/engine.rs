@@ -2470,4 +2470,130 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn routed_pipeline_preview_and_panic_beep_never_leak_to_vbcable() {
+        use crate::audio::soundboard::{
+            generate_builtin_sound, pad_id_hash, BuiltinSoundKind, SoundPlayMode,
+        };
+
+        let clean = CleanMicParams::default();
+        let rack = Box::new(CompiledRack::build(&[], LatencyMode::Live, None).unwrap());
+        let mut pipeline = DspPipeline::new(clean, rack);
+        let loop_ctrl = LoopControl::default();
+
+        // 1. Trigger a headphone-only preview sound AND a private PanicBeep
+        //    (even passing route_virtual = true for PanicBeep must be clamped to false!)
+        let beep_pcm = Arc::new(generate_builtin_sound(BuiltinSoundKind::CensorBeep1k));
+        let _ = pipeline.trigger_sound(SoundTriggerCommand {
+            pad_hash: pad_id_hash("sb-censor-1k"),
+            samples: beep_pcm,
+            gain: 1.0,
+            play_mode: SoundPlayMode::Once,
+            route_virtual: false,
+            route_monitor: true,
+            duck_mic: true,
+        });
+        pipeline.trigger_cue(PrivateCueKind::PanicBeep, true);
+
+        let silent_in = [0.0f32; DSP_BLOCK_SIZE];
+        let mut virt_out = [0.0f32; DSP_BLOCK_SIZE];
+        let mut mon_out = [0.0f32; DSP_BLOCK_SIZE];
+
+        let mut max_virt = 0.0f32;
+        let mut max_mon = 0.0f32;
+        for _ in 0..4 {
+            let m = pipeline.process_block_routed(
+                &silent_in,
+                &mut virt_out,
+                &mut mon_out,
+                false,
+                false,
+                false,
+                1.0,
+                0.32,
+                &loop_ctrl,
+            );
+            assert!(m.monitor_has_audio);
+            for &s in &virt_out {
+                assert!(s.is_finite());
+                max_virt = max_virt.max(s.abs());
+            }
+            for &s in &mon_out {
+                assert!(s.is_finite());
+                max_mon = max_mon.max(s.abs());
+            }
+        }
+        assert_eq!(
+            max_virt, 0.0,
+            "Headphone preview / private PanicBeep leaked to VB-CABLE bus! peak={max_virt}"
+        );
+        assert!(
+            max_mon > 0.2,
+            "Expected audible monitor output for preview + private PanicBeep, got {max_mon}"
+        );
+
+        // 2. Panic / HRP sequence: start a loud virtual pad, then stop_all + PanicBeep + bypass
+        let bell_pcm = Arc::new(generate_builtin_sound(BuiltinSoundKind::ShipBell));
+        let _ = pipeline.trigger_sound(SoundTriggerCommand {
+            pad_hash: pad_id_hash("sb-ship-bell"),
+            samples: bell_pcm,
+            gain: 1.0,
+            play_mode: SoundPlayMode::Loop,
+            route_virtual: true,
+            route_monitor: true,
+            duck_mic: false,
+        });
+        let _ = pipeline.process_block_routed(
+            &silent_in,
+            &mut virt_out,
+            &mut mon_out,
+            false,
+            false,
+            false,
+            1.0,
+            0.32,
+            &loop_ctrl,
+        );
+        assert!(
+            virt_out.iter().any(|&s| s.abs() > 0.1),
+            "Active virtual Soundboard pad should be audible on VB-CABLE before Panic"
+        );
+
+        pipeline.stop_all_sounds();
+        pipeline.trigger_cue(PrivateCueKind::PanicBeep, false);
+        // After 2 blocks (20 ms > 3 ms fade-out), virtual bus must be completely silent while monitor plays PanicBeep
+        let mut post_panic_virt_peak = 0.0f32;
+        let mut post_panic_mon_peak = 0.0f32;
+        for blk in 0..3 {
+            let m = pipeline.process_block_routed(
+                &silent_in,
+                &mut virt_out,
+                &mut mon_out,
+                true,
+                false,
+                false,
+                1.0,
+                0.32,
+                &loop_ctrl,
+            );
+            if blk >= 1 {
+                assert_eq!(m.active_soundboard_slots, 0);
+                for &s in &virt_out {
+                    post_panic_virt_peak = post_panic_virt_peak.max(s.abs());
+                }
+                for &s in &mon_out {
+                    post_panic_mon_peak = post_panic_mon_peak.max(s.abs());
+                }
+            }
+        }
+        assert_eq!(
+            post_panic_virt_peak, 0.0,
+            "VB-CABLE must be completely silent after Panic stop_all + private beep"
+        );
+        assert!(
+            post_panic_mon_peak > 0.05,
+            "Private PanicBeep must remain audible in headphones"
+        );
+    }
 }

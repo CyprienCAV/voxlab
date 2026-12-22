@@ -21,7 +21,7 @@ import { getLang, t } from './i18n.js';
 const REPO_URL = 'https://github.com/CyprienCAV/voxlab';
 const ACTIONS_URL = `${REPO_URL}/actions`;
 const RELEASES_API = 'https://api.github.com/repos/CyprienCAV/voxlab/releases/latest';
-const CACHE_KEY = 'voxlab_github_release_cache_v2';
+const CACHE_KEY = 'voxlab_github_release_cache_v3';
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 let latestState = { status: 'loading', release: null, checksumsText: null, checksumsUrl: null };
@@ -167,6 +167,31 @@ function detectVisitorPlatform() {
 }
 
 /**
+ * Extracts standard `<64-hex>  <filename>` SHA-256 lines directly from the GitHub Release body
+ * (fetched via `api.github.com` with full CORS support), avoiding cross-origin errors when
+ * attempting to fetch `SHA256SUMS.txt` from `objects.githubusercontent.com`.
+ */
+export function extractChecksumsFromReleaseBody(body) {
+  if (typeof body !== 'string' || !body.trim()) return null;
+  const normalized = body.replace(/^\uFEFF/, '');
+  const seen = new Set();
+  const matches = [];
+
+  for (const rawLine of normalized.split(/\r?\n/)) {
+    const trimmed = rawLine.trim().replace(/^[-*+]\s+/, '').replace(/^`+|`+$/g, '').trim();
+    const m = trimmed.match(/^([0-9a-fA-F]{64})\s+\*?([A-Za-z0-9][A-Za-z0-9._-]*)$/);
+    if (!m) continue;
+    const entry = `${m[1].toLowerCase()}  ${m[2]}`;
+    if (!seen.has(entry)) {
+      seen.add(entry);
+      matches.push(entry);
+    }
+  }
+
+  return matches.length > 0 ? matches.join('\n') : null;
+}
+
+/**
  * Safely renders GitHub release markdown notes using DOM nodes only.
  */
 function appendSafeReleaseNotes(container, markdownText) {
@@ -180,11 +205,25 @@ function appendSafeReleaseNotes(container, markdownText) {
 
   const lines = source.split(/\r?\n/);
   let currentList = null;
+  let inCodeFence = false;
+  let codeLines = [];
 
   function flushList() {
     if (currentList) {
       container.appendChild(currentList);
       currentList = null;
+    }
+  }
+
+  function flushCodeBlock() {
+    if (codeLines.length > 0) {
+      const pre = document.createElement('pre');
+      pre.className = 'smartscreen-checksum__pre mono';
+      const code = document.createElement('code');
+      code.textContent = codeLines.join('\n');
+      pre.appendChild(code);
+      container.appendChild(pre);
+      codeLines = [];
     }
   }
 
@@ -217,6 +256,24 @@ function appendSafeReleaseNotes(container, markdownText) {
 
   lines.forEach((rawLine) => {
     const line = rawLine.trim();
+
+    if (line.startsWith('```')) {
+      flushList();
+      if (inCodeFence) {
+        flushCodeBlock();
+        inCodeFence = false;
+      } else {
+        inCodeFence = true;
+        codeLines = [];
+      }
+      return;
+    }
+
+    if (inCodeFence) {
+      codeLines.push(rawLine);
+      return;
+    }
+
     if (!line) {
       flushList();
       return;
@@ -226,7 +283,7 @@ function appendSafeReleaseNotes(container, markdownText) {
     if (headingMatch) {
       flushList();
       const h4 = document.createElement('h4');
-      h4.textContent = headingMatch[1];
+      appendInlineTokens(h4, headingMatch[1]);
       container.appendChild(h4);
       return;
     }
@@ -248,6 +305,9 @@ function appendSafeReleaseNotes(container, markdownText) {
     container.appendChild(p);
   });
 
+  if (inCodeFence) {
+    flushCodeBlock();
+  }
   flushList();
 }
 
@@ -493,6 +553,16 @@ function renderSmartScreenChecksums(checksumContainer) {
     pre.className = 'smartscreen-checksum__pre mono';
     pre.textContent = latestState.checksumsText.trim();
     checksumContainer.appendChild(pre);
+
+    if (latestState.checksumsUrl) {
+      const link = document.createElement('a');
+      link.className = 'smartscreen-checksum__link mono';
+      link.href = latestState.checksumsUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = t('smartscreen.checksumDownload');
+      checksumContainer.appendChild(link);
+    }
     return;
   }
 
@@ -644,10 +714,12 @@ async function fetchLatestRelease() {
     };
 
     const { checksums } = pickReleaseAssets(compact.assets);
-    let checksumsText = null;
-    let checksumsUrl = checksums ? checksums.browser_download_url : null;
+    const checksumsUrl = checksums ? checksums.browser_download_url : null;
 
-    if (checksumsUrl) {
+    // Prefer SHA-256 lines embedded in release.body (CORS-free via api.github.com).
+    // Only fall back to fetching SHA256SUMS.txt asset if the body does not carry them.
+    let checksumsText = extractChecksumsFromReleaseBody(compact.body);
+    if (!checksumsText && checksumsUrl) {
       checksumsText = await fetchTextWithTimeout(checksumsUrl, 3500);
     }
 

@@ -576,4 +576,31 @@ mod tests {
             "Alt+X should not trigger bare GMod PTT warning"
         );
     }
+
+    #[test]
+    fn default_hotkeys_have_no_gmod_ptt_conflicts_and_are_opt_in() {
+        let cfg = HotkeyConfig::default();
+        assert!(!cfg.enabled, "Global hotkeys must be opt-in by default");
+        assert_eq!(cfg.bindings.len(), 8);
+        assert!(
+            cfg.bindings.iter().all(|b| b.accelerator.is_none()),
+            "Default bindings must start unbound so they never collide with GMod K/X/V"
+        );
+        assert!(analyze_hotkey_conflicts(&cfg.bindings).is_empty());
+
+        // Assigning and clearing an action must cleanly disable it without losing the slot
+        let mut custom = cfg;
+        custom.enabled = true;
+        custom.bindings[0].accelerator = Some("Ctrl+Shift+F8".into());
+        let with_key = custom.clone().sanitized();
+        assert_eq!(
+            with_key.bindings[0].accelerator.as_deref(),
+            Some("Ctrl+Shift+F8")
+        );
+
+        custom.bindings[0].accelerator = Some("   ".into());
+        let cleared = custom.sanitized();
+        assert_eq!(cleared.bindings[0].accelerator, None);
+        assert_eq!(cleared.bindings.len(), 8);
+    }
 }
