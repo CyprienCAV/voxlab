@@ -170,7 +170,10 @@ export function Sidebar() {
         )}
       </div>
 
-      <nav aria-label="Main navigation" className="flex flex-1 flex-col gap-5">
+      <nav
+        aria-label="Main navigation"
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-0.5"
+      >
         <div>
           {!collapsed && (
             <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">

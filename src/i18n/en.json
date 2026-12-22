@@ -22,6 +22,36 @@
       "m4": "M4"
     }
   },
+  "liveBadge": {
+    "prefix": "What players hear:",
+    "normalVoice": "Normal voice",
+    "modifiedVoice": "Modified voice: {{name}}",
+    "micMuted": "Mic muted",
+    "enginePausedHint": "engine paused",
+    "privateLoopActive": "Private test loop active",
+    "privateLoopRecording": "Recording private test (4s)",
+    "publicLoopActive": "Test loop active (in-game)"
+  },
+  "quickStart": {
+    "badge": "Quick Start",
+    "title": "Ready for Garry's Mod in 3 steps",
+    "hideBtn": "Hide this guide",
+    "step1Title": "1. Choose my microphone",
+    "step1Ok": "Mic detected: {{name}}",
+    "step1Todo": "Select your physical microphone in Settings.",
+    "step2Title": "2. Enable VoxLab Microphone",
+    "step2Ok": "VoxLab Microphone is ready!",
+    "step2Rename": "VB-CABLE detected — rename it to VoxLab Microphone.",
+    "step2Install": "Install the virtual cable via the VB-CABLE assistant.",
+    "step2Btn": "VB-CABLE Assistant",
+    "step3Title": "3. Select in Steam",
+    "step3Desc": "Open Steam → Settings → Voice and choose \"VoxLab Microphone\".",
+    "step3MarkDone": "Mark as done",
+    "step3Done": "Configured in Steam",
+    "openSettings": "Open Settings",
+    "reopenHint": "Need to review the 3-step Garry's Mod setup guide?",
+    "reopenBtn": "Show quick-start guide"
+  },
   "statusBar": {
     "vbcableReady": "VB-CABLE: VoxLab Microphone",
     "vbcableDefault": "VB-CABLE: Default names",
@@ -29,22 +59,23 @@
     "vbcableMissing": "VB-CABLE: Not installed",
     "vbcableUnsupported": "WASAPI: Windows required",
     "engineOn": "Engine ON · {{ms}} ms",
-    "engineBypass": "OOC Bypass · {{ms}} ms",
+    "engineBypass": "Normal voice (OOC) · {{ms}} ms",
     "engineOff": "Engine stopped",
     "portableOn": "Portable Mode",
     "portableOff": "Standard Mode",
     "animActive": "Animated",
     "animPaused": "Animated (Paused)",
-    "animPotato": "Potato Mode (10 Hz)",
+    "animPotato": "Low-end PC mode (10 Hz)",
     "animStatic": "Static",
     "engineNative": "Native Rust",
     "engineWeb": "Web Preview"
   },
   "voices": {
     "title": "My Voices",
-    "subtitle": "Activate voices in one click, star favorites, import .voxpack bundles, or paste a VoxCode.",
+    "subtitle": "Activate voices in one click, star favorites, import .voxpack bundles, or paste a share code.",
     "importVoxpack": "Import .voxpack",
-    "pasteVoxcode": "Paste VoxCode",
+    "pasteVoxcode": "Paste share code",
+    "voxcodeTechTip": "Technical format: VoxCode (VOX1:...) shareable as text on Discord.",
     "newVoice": "New Voice",
     "searchPlaceholder": "Search a voice, category, or tag...",
     "tabs": {
@@ -73,12 +104,12 @@
     "builtInBadge": "Built-in",
     "catalogBadge": "Catalog",
     "glitchBadge": "Glitch",
-    "nodesCount": "{{count}} modules",
+    "nodesCount": "{{count}} effects",
     "emptyFilter": "No voices match your current filters.",
     "actions": {
       "edit": "Edit",
       "duplicate": "Duplicate",
-      "copyVoxcode": "VoxCode",
+      "copyVoxcode": "Share code",
       "copiedVoxcode": "Copied!",
       "exportVoxpack": ".voxpack",
       "delete": "Delete"
@@ -86,21 +117,21 @@
     "exportedToast": "Exported archive: {{path}}",
     "importedToast": "Successfully imported voice: {{name}}",
     "voxcodeModal": {
-      "title": "Import from VoxCode",
-      "subtitle": "Paste a code starting with VOX1: to preview the DSP chain before importing.",
+      "title": "Import from Share Code",
+      "subtitle": "Paste a share code (VoxCode starting with VOX1:) to inspect its effects before importing.",
       "placeholder": "VOX1:eJyrVkrOSS1OLcpLzE1V...",
-      "previewBtn": "Inspect VoxCode",
+      "previewBtn": "Inspect share code",
       "importBtn": "Import This Voice",
       "cancel": "Cancel",
       "previewHeader": "Voice Preview",
-      "chainLabel": "DSP Chain ({{count}}/12 modules)",
-      "macrosLabel": "Macros ({{count}})",
-      "emptyChain": "No DSP modules (Clean Mic voice only)."
+      "chainLabel": "Included effects ({{count}}/12 modules)",
+      "macrosLabel": "Quick sliders ({{count}})",
+      "emptyChain": "No voice effects (clear voice only)."
     }
   },
   "studio": {
-    "title": "Voice Lab & DSP Rack",
-    "subtitle": "Lock-free 48 kHz engine — Simple/Expert modes, 13-module DSP Rack, 4s loop tester, and WAV recorder.",
+    "title": "Voice Lab",
+    "subtitle": "Shape your voice easily, test it privately, or switch to Expert Mode to edit every effect.",
     "modeSimple": "Simple Mode",
     "modeExpert": "Expert Mode (Rack)",
     "activePresetLabel": "Active voice",
@@ -111,20 +142,22 @@
       "confirmSaveAs": "Create",
       "cancel": "Cancel",
       "reset": "Reset",
-      "copyVoxcode": "Copy VoxCode",
-      "copiedVoxcode": "VoxCode copied!",
+      "copyVoxcode": "Share code",
+      "copiedVoxcode": "Code copied!",
       "exportVoxpack": "Export .voxpack",
-      "savedToast": "Preset \"{{name}}\" saved."
+      "savedToast": "Voice \"{{name}}\" saved."
     },
     "health": {
       "title": "Audio Health",
       "micNode": "Microphone",
       "micDefault": "System Mic",
       "cleanMicNode": "Clean Mic",
-      "cleanMicSummary": "{{count}} active stages",
+      "cleanMicNodeSimple": "Clear voice",
+      "cleanMicSummary": "{{count}} active filters",
       "rackNode": "DSP Rack",
-      "rackSummary": "{{count}} modules · {{ms}} ms",
-      "pitchBypassed": "OOC Bypass active",
+      "rackNodeSimple": "Voice effects",
+      "rackSummary": "{{count}} effects · {{ms}} ms",
+      "pitchBypassed": "Normal voice (OOC)",
       "vbcableNode": "VB-CABLE",
       "vbcableFallback": "Not detected",
       "cpuLabel": "Audio CPU",
@@ -135,7 +168,7 @@
       "modeLive": "Live (~43 ms)",
       "modeStudio": "Studio (~100 ms)",
       "statusRunning": "Live",
-      "statusBypass": "OOC Bypass",
+      "statusBypass": "Normal voice (OOC)",
       "statusStopped": "Stopped",
       "configureDevices": "Configure"
     },
@@ -144,20 +177,23 @@
       "stopEngine": "Stop Engine",
       "starting": "Starting...",
       "stopping": "Stopping...",
-      "bypassHrp": "OOC Bypass (Normal voice)",
+      "bypassHrp": "Normal voice (OOC)",
+      "bypassHrpTip": "Technical term: OOC Bypass (temporarily disables voice effects while keeping your mic clean).",
       "hearMyself": "Hear Myself",
+      "hearMyselfHint": "Wear headphones to avoid echo.",
       "monitorVolume": "Headphone volume",
-      "masterVolume": "VB-CABLE volume",
-      "nonWindowsNotice": "Real-time WASAPI routing (Mic + VB-CABLE + Headphones) runs natively on Windows 10/11. Rack editing, presets, and VoxCode remain fully functional."
+      "masterVolume": "In-game volume (VB-CABLE)",
+      "nonWindowsNotice": "Real-time WASAPI routing (Mic + VB-CABLE + Headphones) runs natively on Windows 10/11. Editing, voices, and share codes remain fully usable."
     },
     "voiceLab": {
-      "loopTitle": "4s Loop Tester",
+      "loopTitle": "4s Test Loop",
+      "loopPrivateHint": "Private test — not sent to Garry's Mod.",
       "loopRec": "Record 4s",
       "loopStopRec": "Stop Rec",
       "loopPlay": "Play Loop",
       "loopPause": "Pause",
       "loopClear": "Clear",
-      "loopMuteVirtual": "Do not send to VB-CABLE while testing",
+      "loopMuteVirtual": "Keep this test private (do not send to VB-CABLE)",
       "loopStates": {
         "idle": "Ready",
         "recording": "Recording...",
@@ -171,20 +207,23 @@
       "wavIdle": "48 kHz mono 16-bit export in recordings/"
     },
     "macros": {
-      "title": "Voice Macro Sliders",
-      "subtitle": "Shape multiple DSP parameters simultaneously in real time.",
-      "empty": "This voice defines no macros. Switch to Expert Mode to tweak individual DSP modules."
+      "title": "Quick Voice Sliders",
+      "subtitle": "Adjust the main character of the selected voice in one smooth move.",
+      "empty": "This voice has no quick sliders. Use the voice controls below or switch to Expert Mode."
     },
     "pitch": {
-      "title": "Custom Pitch & Formants",
-      "subtitle": "Real-time spectral pitch shifting powered by native C++17 Signalsmith Stretch.",
-      "bypassNotice": "OOC Bypass active: your settings are preserved and will resume immediately once bypass is turned off.",
+      "title": "Voice Shaping",
+      "subtitle": "Adjust how deep, high, or massive your voice sounds in real time.",
+      "bypassNotice": "Normal voice (OOC) is active: your settings are saved and will resume as soon as OOC mode is turned off.",
       "reset": "Reset",
-      "pitchLabel": "Pitch",
-      "formantLabel": "Formants (Vocal Timbre)",
+      "pitchLabel": "Deep / High pitch",
+      "pitchTip": "Technical term: Pitch (semitones, -24 to +24 st). Left = deeper voice, right = higher voice.",
+      "formantLabel": "Voice size / tone",
+      "formantTip": "Technical term: Formants (vocal timbre, -12 to +12 st). Left = larger/deeper body, right = lighter/thinner voice.",
       "semitonesUnit": "st",
-      "preserveFormants": "Preserve timbre (Linked Formants)",
-      "preserveFormantsDesc": "Automatically compensates for pitch shifts to preserve natural vocal timbre while keeping Formants available for fine sculpting."
+      "preserveFormants": "Keep voice natural (linked tone)",
+      "preserveFormantsDesc": "Avoids the chipmunk or slow-motion effect when shifting your voice higher or deeper.",
+      "preserveFormantsTip": "Technical term: Automatic formant preservation (Signalsmith Stretch)."
     },
     "rack": {
       "title": "Modular DSP Rack",
@@ -217,27 +256,38 @@
     },
     "cleanMic": {
       "title": "Clean Mic",
-      "subtitle": "480-sample (10 ms) vocal cleanup chain executed before the DSP Rack.",
+      "titleSimple": "Clear voice (noise removal)",
+      "techTip": "Technical term: Clean Mic chain (HPF, RNNoise, Noise Gate, Limiter) executed before voice effects.",
+      "subtitle": "Cleans up your microphone before effects (keyboard, hiss, clipping).",
       "savedForMic": "Profile saved for: {{mic}}",
-      "inputGain": "Input Gain",
+      "inputGain": "Microphone volume",
       "hpf": {
-        "title": "80 Hz High-Pass Filter",
-        "desc": "Cuts desk rumble, bumps, and low-frequency breath noise."
+        "title": "Desk rumble filter",
+        "titleExpert": "80 Hz High-Pass Filter",
+        "techTip": "Technical term: 80 Hz High-Pass Filter (HPF) removing desk thumps and low rumble.",
+        "desc": "Cuts desk vibrations, bumps, and low-frequency breath noise."
       },
       "rnnoise": {
         "title": "AI Noise Suppression (RNNoise)",
+        "titleSimple": "AI noise removal (keyboard, fans)",
+        "techTip": "Technical term: RNNoise (CPU AI noise suppression, +10 ms).",
         "desc": "Removes keyboard clicks, fans, and room hiss on CPU (+10 ms)."
       },
       "gate": {
         "title": "Noise Gate",
-        "desc": "Automatically mutes mic signal below the configured threshold.",
+        "titleSimple": "Cut background noise",
+        "techTip": "Technical term: Noise Gate (mutes your mic below the threshold when you are not speaking).",
+        "desc": "Automatically mutes your mic when you stop speaking.",
         "threshold": "Gate Threshold",
+        "thresholdSimple": "Detection sensitivity",
         "open": "Open",
         "closed": "Closed"
       },
       "limiter": {
-        "title": "Safety Limiter (-1.0 dBFS)",
-        "desc": "Gently levels speech and prevents clipping when shouting in-game."
+        "title": "Anti-clipping safety (when shouting)",
+        "titleExpert": "Safety Limiter (-1.0 dBFS)",
+        "techTip": "Technical term: Safety Limiter at -1.0 dBFS preventing distortion.",
+        "desc": "Prevents ear-piercing clipping if you shout in-game."
       }
     },
     "meters": {
@@ -245,7 +295,7 @@
       "inputLabel": "Raw Input (IN)",
       "outputLabel": "Processed Output (OUT)",
       "rateNormal": "30 Hz",
-      "ratePotato": "10 Hz (Potato)",
+      "ratePotato": "10 Hz (Low-end PC)",
       "rms": "RMS",
       "peak": "Peak",
       "clip": "CLIP"
@@ -318,15 +368,15 @@
   },
   "settings": {
     "title": "Settings",
-    "subtitle": "WASAPI audio devices, VB-CABLE assistant, appearance, and performance controls.",
+    "subtitle": "Mic & headphones, VB-CABLE assistant, appearance, low-end PC mode, and shortcuts.",
     "savedToast": "Settings saved",
     "audio": {
-      "title": "WASAPI Audio & Routing",
-      "subtitle": "Select your Windows endpoints. Zero audio processing runs in JavaScript.",
+      "title": "Audio & Microphone (WASAPI)",
+      "subtitle": "Select your Windows devices. All audio processing runs natively in Rust.",
       "refresh": "Refresh",
       "refreshing": "Refreshing...",
       "inputLabel": "Input Microphone",
-      "monitorLabel": "Headphone Output (Monitoring)",
+      "monitorLabel": "Headphone Output (Hear Myself)",
       "virtualOutputLabel": "Virtual Output (VB-CABLE)",
       "selectPlaceholder": "Select a device...",
       "autoDefault": "System Default Device",
@@ -334,12 +384,12 @@
       "defaultTag": "Default",
       "vbcableTag": "VB-CABLE",
       "autoDetectedHint": "Automatically detected via the VB-Audio Virtual Cable adapter.",
-      "noVirtualHint": "Install VB-CABLE below to route your processed voice into Discord, OBS, or games."
+      "noVirtualHint": "Install VB-CABLE below to send your modified voice to Garry's Mod, Discord, or OBS."
     },
     "vuMeter": {
-      "title": "Microphone Input Test (Rust RMS / Peak)",
+      "title": "Microphone Input Test (live level)",
       "rateNormal": "30 Hz (Normal)",
-      "ratePotato": "10 Hz (Potato Mode)",
+      "ratePotato": "10 Hz (Low-end PC mode)",
       "start": "Start Test",
       "stop": "Stop",
       "rms": "RMS",
@@ -353,7 +403,7 @@
     },
     "vbcable": {
       "title": "VB-CABLE Assistant",
-      "subtitle": "Virtual audio cable exposing VOXLAB as a clean microphone inside games, Discord, and OBS.",
+      "subtitle": "Virtual audio cable exposing VOXLAB as a clean microphone inside Garry's Mod, Steam, and Discord.",
       "statusReady": "Installed & renamed (VoxLab)",
       "statusInstalled": "Installed (default names)",
       "statusPartial": "Partially active",
@@ -376,7 +426,7 @@
     },
     "appearance": {
       "title": "Appearance & Performance",
-      "subtitle": "Customize your studio theme and keep CPU/GPU overhead near zero while gaming.",
+      "subtitle": "Customize your studio theme and keep FPS overhead near zero while gaming.",
       "themeLabel": "Studio Theme",
       "themes": {
         "obsidianGold": {
@@ -405,31 +455,31 @@
         "desc": "Subtle luminous grid and ambient halos. Automatically pauses whenever the window loses focus or is hidden.",
         "stateActive": "Animation active",
         "statePaused": "Paused (window inactive)",
-        "statePotato": "Disabled by Potato Mode",
+        "statePotato": "Disabled by Low-end PC mode",
         "stateOff": "Disabled"
       },
       "potatoMode": {
-        "title": "Potato Mode (Zero-Load)",
-        "desc": "Immediately disables all animations/transitions and lowers the VU meter from 30 Hz to 10 Hz for minimal gaming overhead."
+        "title": "Low-end PC mode (no animations)",
+        "desc": "Disables all UI animations/transitions and lowers the VU meter from 30 Hz to 10 Hz (formerly Potato Mode) for minimal gaming overhead."
       },
       "minimizeToTray": {
         "title": "Minimize to System Tray on close",
-        "desc": "Clicking the close button hides VOXLAB into the notification tray instead of quitting (audio engine keeps running)."
+        "desc": "Clicking the close button hides VOXLAB near the Windows clock instead of quitting (voice and hotkeys stay active)."
       }
     },
     "storage": {
       "title": "Local Storage",
-      "subtitle": "Actual disk space used by downloaded catalog packs, local presets, .wav recordings, and cache.",
+      "subtitle": "Actual disk space used by downloaded catalog packs, local voices, .wav recordings, and cache.",
       "refresh": "Recalculate",
       "totalLabel": "Total disk space",
       "packsLabel": "Downloaded voices (packs/)",
-      "presetsLabel": "Local presets (presets/)",
+      "presetsLabel": "Local voices (presets/)",
       "recordingsLabel": "Recordings (.wav)",
       "cacheLabel": "Cache (cache/)",
       "itemsCount": "{{count}} items",
       "clearCache": "Clear cache",
       "clearingCache": "Clearing...",
-      "cacheCleared": "Cache cleared ({{size}} freed). Your voices and presets were kept intact.",
+      "cacheCleared": "Cache cleared ({{size}} freed). Your voices and settings were kept intact.",
       "installedPacksTitle": "Installed catalog packs",
       "installedPacksEmpty": "No voice packs downloaded from the catalog yet.",
       "removePack": "Remove",
@@ -488,29 +538,30 @@
     "missingTitleError": "Please enter a title before opening the GitHub issue."
   },
   "soundboard": {
-    "title": "Native Rust Soundboard",
-    "subtitle": "Lock-free 48 kHz mixing up to 4 simultaneous sounds, isolated headphone preview, and local .wav / .mp3 / .ogg import.",
+    "title": "Soundboard",
+    "subtitle": "Play up to 4 simultaneous sounds in-game, preview privately in your headphones, or import local .wav / .mp3 / .ogg files.",
     "enabledLabel": "Soundboard active",
     "disabledBanner": "Soundboard is disabled (optional). Re-enable it in the top right to trigger pads.",
     "stopAll": "Stop All",
     "activeSlots": "{{count}}/4 active",
     "importBtn": "Import audio",
-    "dropHint": "Drag & drop .wav, .mp3, or .ogg files here (decoded and peak-normalized off the audio thread).",
+    "dropHint": "Drag & drop .wav, .mp3, or .ogg files here (volume automatically balanced).",
     "masterVolume": "Soundboard Volume",
-    "routeVirtual": "Route to VB-CABLE",
-    "routeMonitor": "Headphone Monitor",
-    "duckAmount": "Mic Ducking",
-    "previewHint": "Tip: Shift+Click (or click the headphone icon) plays a private headphone-only preview — never sent to VB-CABLE.",
+    "routeVirtual": "Send in-game (VB-CABLE)",
+    "routeMonitor": "Hear in my headphones",
+    "duckAmount": "Lower voice during sounds",
+    "duckTooltip": "Technical term: Mic ducking (automatically lowers your voice volume while a duck-enabled sound plays in-game).",
+    "previewHint": "Preview (headphone icon or Shift+Click): Only you hear this sound (hidden in-game).",
     "pagesLabel": "Pad Pages",
     "addPagePlaceholder": "New page...",
     "addPageBtn": "Add page",
     "deletePageTooltip": "Delete this page (moves its pads to the first page)",
     "emptyPage": "No pads on this page. Drop an audio file (.wav/.mp3/.ogg) or move a pad here.",
-    "previewOnly": "Headphone preview only",
+    "previewOnly": "Preview — Only you hear this sound (hidden in-game).",
     "favorite": "Pin as favorite (Compact Window)",
     "editPad": "Edit pad",
     "deletePad": "Delete pad",
-    "duckBadge": "Duck",
+    "duckBadge": "Auto-lower",
     "builtinBadge": "RP",
     "modes": {
       "once": "Once",
@@ -526,29 +577,30 @@
       "volume": "Individual Volume",
       "playMode": "Playback Mode",
       "hotkey": "Keyboard Shortcut",
-      "autoNormalize": "Auto peak normalization (-2 dBFS)",
-      "duckMic": "Mic ducking (gently ducks voice while playing)",
+      "autoNormalize": "Auto-balance sound volume (-2 dBFS)",
+      "duckMic": "Lower voice during sounds (Mic ducking)",
       "favorite": "Show in Compact Mini-Window",
       "save": "Save",
       "cancel": "Cancel"
     },
     "notices": {
-      "imported": "Sound \"{{name}}\" decoded (48 kHz mono) and added to Soundboard.",
-      "previewOnlyToast": "Headphone-only preview (never routed to VB-CABLE).",
+      "imported": "Sound \"{{name}}\" added to Soundboard.",
+      "previewOnlyToast": "Private preview: only you hear this sound (hidden in-game).",
       "stoppedAll": "All Soundboard playback stopped."
     }
   },
   "rpTools": {
-    "panicHrp": "Panic / OOC",
-    "panicHrpTooltip": "Immediately stops all Soundboard sounds and switches to Clean Mic OOC Bypass (with optional private headphone beep).",
+    "panicHrp": "Panic: Normal voice (OOC)",
+    "panicHrpTooltip": "Immediately stops all Soundboard sounds and switches to Normal voice (OOC), with optional private headphone beep.",
     "micMute": "Mic Muted",
     "micLive": "Mic Live",
-    "voiceModeLabel": "Activation Mode",
-    "modeToggle": "Toggle (continuous)",
-    "modeHold": "Hold-to-Voice",
-    "holdHint": "Normal Clean Mic by default — voice effects engage only while holding the button or Hold-to-Voice hotkey.",
+    "voiceModeLabel": "Voice activation",
+    "modeToggle": "Always on",
+    "modeHold": "Voice active while holding key",
+    "holdTechTip": "Technical term: Hold-to-Voice mode (normal voice by default, voice effects engage only while holding).",
+    "holdHint": "Normal voice by default — voice effects engage only while holding the button or your hotkey.",
     "holdButton": "Hold to Speak (Effects)",
-    "holdActive": "EFFECTS LIVE",
+    "holdActive": "MODIFIED VOICE LIVE",
     "holdClickSfx": "Subtle radio click on engage/release",
     "compactBtn": "Compact Mini",
     "scenes": {
@@ -562,8 +614,8 @@
       "presetLabel": "Voice preset",
       "pageLabel": "Soundboard page",
       "noPage": "Keep current",
-      "bypassHrp": "Enable OOC Bypass (normal voice)",
-      "monitorEnabled": "Enable headphone monitor",
+      "bypassHrp": "Switch to Normal voice (OOC)",
+      "monitorEnabled": "Enable Hear Myself (headphones)",
       "hotkeyLabel": "Optional global hotkey",
       "save": "Save",
       "cancel": "Cancel",
@@ -571,20 +623,21 @@
     }
   },
   "audioCheck": {
-    "larsenTitle": "Anti-Larsen Alert (Audio Loopback Detected)",
+    "larsenTitle": "Feedback loop protection",
+    "larsenTechTip": "Technical term: Loopback guard / Anti-Larsen (prevents infinite VB-CABLE echo loops).",
     "larsenDesc": "Both your Input Microphone and Virtual Output point to VB-CABLE: the engine was guarded against an infinite feedback loop. Select your physical microphone in Settings.",
-    "monitorVbWarning": "Warning: Headphone Monitoring output points to VB-CABLE. Select your physical headset to avoid echoing into your virtual mic.",
+    "monitorVbWarning": "Warning: Headphone Monitoring output points to VB-CABLE. Select your physical headset to avoid echoing in-game.",
     "fixInSettings": "Fix in Settings",
     "checklistTitle": "Quick 3-Point Audio Check",
     "step1Title": "1. Physical Mic",
     "step1Ok": "Ready ({{name}})",
-    "step1Risk": "Larsen Risk (VB-CABLE as input!)",
+    "step1Risk": "Feedback loop risk (VB-CABLE as input!)",
     "step1Missing": "No mic detected",
     "step2Title": "2. Input Level",
     "step2Ok": "Signal detected ({{db}} dB)",
-    "step2Idle": "Speak to verify (or start engine)",
-    "step2Clip": "Clipping detected — lower gain",
-    "step3Title": "3. VB-CABLE Ready",
+    "step2Idle": "Speak to verify (or enable engine)",
+    "step2Clip": "Clipping detected — lower mic volume",
+    "step3Title": "3. VoxLab Microphone",
     "step3Ready": "VoxLab Microphone ready",
     "step3Default": "Installed (rename recommended)",
     "step3Missing": "VB-CABLE not installed"
@@ -592,6 +645,7 @@
   "hotkeys": {
     "title": "Global Keyboard Shortcuts",
     "subtitle": "Optional: control VOXLAB directly from Garry's Mod or Discord. Click a slot then press your desired key combination.",
+    "gmodPttReminder": "GMod tip: avoid binding your Garry's Mod Push-to-Talk key (usually K, X, or V).",
     "masterToggleTitle": "Enable global keyboard shortcuts",
     "masterToggleDesc": "Registers configured shortcuts system-wide (Windows / X11). Off by default so it never conflicts with your game keys.",
     "registeredBadge": "{{count}} active",
@@ -607,11 +661,11 @@
     "gmodWarningBadge": "GMod PTT Key",
     "duplicateBadge": "Duplicate",
     "actions": {
-      "hold_to_voice": "Hold-to-Voice (hold for effects)",
-      "panic_hrp": "Panic / OOC Bypass (+ Stop Sounds)",
-      "stop_all_sounds": "Stop All Soundboard",
+      "hold_to_voice": "Voice active while holding key",
+      "panic_hrp": "Normal voice (OOC) + Stop all sounds",
+      "stop_all_sounds": "Stop all Soundboard sounds",
       "toggle_mic_mute": "Mute / Unmute Microphone",
-      "toggle_monitor": "Toggle Headphone Monitor",
+      "toggle_monitor": "Toggle Hear Myself (headphones)",
       "next_favorite_voice": "Next Favorite Voice",
       "prev_favorite_voice": "Previous Favorite Voice",
       "toggle_compact_window": "Show / Hide Compact Window"
@@ -619,25 +673,25 @@
   },
   "trayAndRpSettings": {
     "lowFootprintTrayTitle": "Low-Footprint Tray Mode",
-    "lowFootprintTrayDesc": "Pauses UI/Canvas animations and throttles telemetry to 2 Hz while minimized to the System Tray, keeping the audio engine, Soundboard, and hotkeys active.",
-    "panicBeepTitle": "Private Panic / OOC Confirmation Beep",
-    "panicBeepDesc": "Plays a brief double-tone beep in your headphones only when triggering Panic / OOC (never sent to VB-CABLE).",
+    "lowFootprintTrayDesc": "Pauses UI animations while hidden near the Windows clock, keeping your voice, Soundboard, and hotkeys active.",
+    "panicBeepTitle": "Private Normal voice (OOC) Confirmation Beep",
+    "panicBeepDesc": "Plays a brief double-tone beep in your headphones only when switching to Normal voice (OOC) — never heard in-game.",
     "scenesToggleTitle": "Show Quick RP Scenes in Studio",
     "scenesToggleDesc": "Lets you switch active voice, Soundboard page, and monitor state in 1 click."
   },
   "backup": {
     "title": "Full Backup (.zip)",
-    "subtitle": "Export or restore config.json, local presets, RP scenes, hotkeys, and Soundboard pads/audio files in one click.",
+    "subtitle": "Export or restore your settings, local voices, RP scenes, hotkeys, and Soundboard sounds in one click.",
     "exportBtn": "Export Backup (.zip)",
     "exporting": "Exporting...",
     "importBtn": "Restore Backup (.zip)",
     "importing": "Restoring...",
-    "exportSuccess": "Backup created: {{path}} ({{presets}} presets, {{sounds}} audio files).",
-    "importSuccess": "Backup restored ({{presets}} presets, {{sounds}} audio files)."
+    "exportSuccess": "Backup created: {{path}} ({{presets}} voices, {{sounds}} audio files).",
+    "importSuccess": "Backup restored ({{presets}} voices, {{sounds}} audio files)."
   },
   "updates": {
     "title": "VOXLAB Updates",
-    "subtitle": "Optional check against GitHub Releases (latest.json). Nothing downloads automatically without your confirmation.",
+    "subtitle": "Optional check against GitHub Releases. Nothing downloads automatically without your confirmation.",
     "autoCheckTitle": "Quietly check on startup",
     "autoCheckDesc": "Shows a subtle badge when a newer version is available on GitHub.",
     "checkBtn": "Check Now",

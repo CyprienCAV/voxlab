@@ -165,6 +165,11 @@ export function SettingsPage() {
   const clearBackupNotice = useAppStore((s) => s.clearBackupNotice);
   const checkForUpdates = useAppStore((s) => s.checkForUpdates);
   const installUpdate = useAppStore((s) => s.installUpdate);
+  const quickStartDismissed = useAppStore((s) => s.quickStartDismissed);
+  const quickStartSteamDone = useAppStore((s) => s.quickStartSteamDone);
+  const setQuickStartDismissed = useAppStore((s) => s.setQuickStartDismissed);
+  const setQuickStartSteamDone = useAppStore((s) => s.setQuickStartSteamDone);
+  const setActivePage = useAppStore((s) => s.setActivePage);
 
   const [copiedPath, setCopiedPath] = useState(false);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
@@ -1144,6 +1149,26 @@ export function SettingsPage() {
             </p>
           </div>
         </div>
+
+        {(quickStartDismissed || quickStartSteamDone) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/55 px-4 py-2.5 text-xs">
+            <span className="text-[var(--text-secondary)]">
+              {t('quickStart.reopenHint')}
+            </span>
+            <button
+              id="reopen-quickstart-btn"
+              type="button"
+              onClick={() => {
+                setQuickStartDismissed(false);
+                setQuickStartSteamDone(false);
+                setActivePage('studio');
+              }}
+              className="cursor-pointer rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-[11px] font-semibold text-[var(--accent-secondary)] hover:opacity-90"
+            >
+              {t('quickStart.reopenBtn')}
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );

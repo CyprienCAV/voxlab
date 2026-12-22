@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { HelpTip } from '../components/HelpTip';
 import { HotkeyRecorder } from '../components/HotkeyRecorder';
 import type { SoundPlayMode, SoundboardPad } from '../lib/tauriBridge';
 import { useAppStore } from '../stores/useAppStore';
@@ -237,11 +238,12 @@ export function SoundboardPage() {
 
           {/* Mic Ducking Depth */}
           <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/70 p-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-[var(--text-secondary)]">
-                {t('soundboard.duckAmount')}
+            <div className="flex items-center justify-between gap-1 text-xs">
+              <span className="flex items-center gap-1 font-semibold text-[var(--text-secondary)]">
+                <span>{t('soundboard.duckAmount')}</span>
+                <HelpTip text={t('soundboard.duckTooltip')} />
               </span>
-              <span className="font-mono font-bold text-[var(--text-primary)]">
+              <span className="shrink-0 font-mono font-bold text-[var(--text-primary)]">
                 {(settings?.duckAmountDb ?? -10).toFixed(0)} dB
               </span>
             </div>
@@ -268,7 +270,7 @@ export function SoundboardPage() {
           >
             <span>{t('soundboard.routeVirtual')}</span>
             <span
-              className={`h-2.5 w-2.5 rounded-full ${
+              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                 settings?.routeToVirtual ?? true
                   ? 'bg-[var(--status-success)]'
                   : 'bg-[var(--text-muted)]'
@@ -286,11 +288,11 @@ export function SoundboardPage() {
             }`}
           >
             <span className="flex items-center gap-1.5">
-              <Headphones className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              {t('soundboard.routeMonitor')}
+              <Headphones className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              <span>{t('soundboard.routeMonitor')}</span>
             </span>
             <span
-              className={`h-2.5 w-2.5 rounded-full ${
+              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                 settings?.routeToMonitor ?? true
                   ? 'bg-[var(--status-success)]'
                   : 'bg-[var(--text-muted)]'
@@ -299,7 +301,10 @@ export function SoundboardPage() {
           </button>
         </div>
 
-        <p className="text-[11px] text-[var(--text-muted)]">{t('soundboard.previewHint')}</p>
+        <p className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+          <Headphones className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+          <span>{t('soundboard.previewHint')}</span>
+        </p>
       </section>
 
       {/* Notice banner */}
@@ -395,17 +400,17 @@ export function SoundboardPage() {
             <p className="text-xs text-[var(--text-muted)]">{t('soundboard.dropHint')}</p>
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {visiblePads.map((pad) => (
               <div
                 key={pad.id}
-                className="group relative flex flex-col justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3.5 transition-all hover:border-[var(--border-strong)]"
+                className="group relative flex flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3.5 transition-all hover:border-[var(--border-strong)]"
                 style={{
                   boxShadow: `inset 0 2px 0 0 ${pad.color}`,
                 }}
               >
-                {/* Top row: Icon + actions */}
-                <div className="flex items-start justify-between gap-2">
+                {/* Top row: Icon + title + favorite star */}
+                <div className="flex min-w-0 items-start justify-between gap-2">
                   <button
                     type="button"
                     disabled={!enabled}
@@ -429,7 +434,7 @@ export function SoundboardPage() {
                         void playPad(pad.id, e.shiftKey);
                       }
                     }}
-                    className="flex flex-1 cursor-pointer items-center gap-3 text-left disabled:cursor-not-allowed disabled:opacity-45"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 overflow-hidden text-left disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <div
                       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 transition-transform active:scale-95"
@@ -437,8 +442,11 @@ export function SoundboardPage() {
                     >
                       {renderPadIcon(pad.icon)}
                     </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-[var(--text-primary)]">
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className="line-clamp-2 text-sm font-bold leading-tight text-[var(--text-primary)]"
+                        title={pad.name}
+                      >
                         {pad.name}
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
@@ -449,7 +457,10 @@ export function SoundboardPage() {
                           {t(`soundboard.modes.${pad.playMode}`)}
                         </span>
                         {pad.duckMic && (
-                          <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 font-semibold text-[var(--accent-secondary)]">
+                          <span
+                            title={t('soundboard.duckTooltip')}
+                            className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 font-semibold text-[var(--accent-secondary)]"
+                          >
                             {t('soundboard.duckBadge')}
                           </span>
                         )}
@@ -466,8 +477,9 @@ export function SoundboardPage() {
                   <button
                     type="button"
                     title={t('soundboard.favorite')}
+                    aria-label={t('soundboard.favorite')}
                     onClick={() => void updatePad({ ...pad, favorite: !pad.favorite })}
-                    className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors ${
+                    className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent transition-colors hover:border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] ${
                       pad.favorite
                         ? 'text-[var(--accent-primary)]'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
